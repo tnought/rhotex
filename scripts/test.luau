@@ -106,7 +106,11 @@ for _, file in files do
 		if not ok then
 			failed += 1
 			print(`[FAIL] tests/{file} stopped early: {result}`)
-		elseif type(result) ~= "table" or type(result.passed) ~= "number" or type(result.failed) ~= "number" then
+		elseif
+			type(result) ~= "table"
+			or type(result.passed) ~= "number"
+			or type(result.failed) ~= "number"
+		then
 			failed += 1
 			print(`[FAIL] tests/{file} didn't return its passed and failed counts`)
 		elseif result.passed + result.failed == 0 then

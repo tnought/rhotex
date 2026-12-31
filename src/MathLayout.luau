@@ -113,11 +113,8 @@ local function resolveFontFace(spec: FontSpec): Font
 	if spec.fontFace ~= nil then
 		return spec.fontFace
 	end
-	local font = Font.new(
-		spec.family,
-		spec.weight or Enum.FontWeight.Regular,
-		spec.style or Enum.FontStyle.Normal
-	)
+	local font =
+		Font.new(spec.family, spec.weight or Enum.FontWeight.Regular, spec.style or Enum.FontStyle.Normal)
 	spec.fontFace = font
 	return font
 end
@@ -159,7 +156,7 @@ local function defaultRobloxMeasure(text: string, spec: FontSpec, fontSize: numb
 	end)
 
 	local metrics: TextMetrics
-	if ok and bounds ~= nil then
+	if ok then
 		metrics = {
 			width = math.ceil(bounds.X),
 			height = math.ceil(bounds.Y),
@@ -202,7 +199,9 @@ local function resolveConfig(options: LayoutOptions?): ResolvedConfig
 		fracScale = if options and options.fracScale then options.fracScale else DEFAULT_FRAC_SCALE,
 		scriptScale = if options and options.scriptScale then options.scriptScale else DEFAULT_SCRIPT_SCALE,
 		ascentRatio = if options and options.ascentRatio then options.ascentRatio else DEFAULT_ASCENT_RATIO,
-		mathAxisRatio = if options and options.mathAxisRatio then options.mathAxisRatio else DEFAULT_MATH_AXIS_RATIO,
+		mathAxisRatio = if options and options.mathAxisRatio
+			then options.mathAxisRatio
+			else DEFAULT_MATH_AXIS_RATIO,
 		fonts = {
 			normal = if userFonts and userFonts.normal then userFonts.normal else getDefaults().normal,
 			italic = if userFonts and userFonts.italic then userFonts.italic else getDefaults().italic,
@@ -414,10 +413,7 @@ local function layoutScript(node: MathParser.ScriptNode, fontSize: number, confi
 	local supTopRel: number? = nil
 	local supBottomRel: number? = nil
 	if supBox ~= nil then
-		local supShift = math.max(
-			math.round(fontSize * 0.42),
-			baseBox.ascent - math.round(scriptSize * 0.55)
-		)
+		local supShift = math.max(math.round(fontSize * 0.42), baseBox.ascent - math.round(scriptSize * 0.55))
 		local supBaselineRel = -supShift
 		supTopRel = supBaselineRel - supBox.ascent
 		supBottomRel = supBaselineRel + supBox.descent
@@ -426,10 +422,8 @@ local function layoutScript(node: MathParser.ScriptNode, fontSize: number, confi
 	local subTopRel: number? = nil
 	local subBottomRel: number? = nil
 	if subBox ~= nil then
-		local subShift = math.max(
-			math.round(fontSize * 0.24),
-			baseBox.descent - math.round(scriptSize * 0.15)
-		)
+		local subShift =
+			math.max(math.round(fontSize * 0.24), baseBox.descent - math.round(scriptSize * 0.15))
 		local subBaselineRel = subShift
 		subTopRel = subBaselineRel - subBox.ascent
 		subBottomRel = subBaselineRel + subBox.descent
@@ -505,7 +499,12 @@ layoutNode = function(node: AstNode, fontSize: number, config: ResolvedConfig): 
 		return layoutFallback(node.rawTex, node.reason, fontSize, config)
 	end
 
-	return layoutFallback("[" .. node.kind .. "]", "Layout not yet implemented: " .. node.kind, fontSize, config)
+	return layoutFallback(
+		"[" .. node.kind .. "]",
+		"Layout not yet implemented: " .. node.kind,
+		fontSize,
+		config
+	)
 end
 
 local MathLayout = {}

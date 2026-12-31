@@ -53,10 +53,12 @@ type TokenKind =
 type Token = {
 	kind: TokenKind,
 	value: string,
-	pos: number,
+	pos: number, -- first byte in the source
+	last: number, -- last byte in the source
 }
 
 type ParserState = {
+	source: string,
 	tokens: { Token },
 	index: number,
 	depth: number,
@@ -213,8 +215,8 @@ local function tokenize(src: string, maxTokens: number, errors: { string }): { T
 	local len = #src
 	local i = 1
 
-	local function push(kind: TokenKind, value: string, pos: number)
-		table.insert(tokens, { kind = kind, value = value, pos = pos })
+	local function push(kind: TokenKind, value: string, pos: number, last: number)
+		table.insert(tokens, { kind = kind, value = value, pos = pos, last = last })
 	end
 
 	while i <= len do
@@ -234,57 +236,57 @@ local function tokenize(src: string, maxTokens: number, errors: { string }): { T
 				table.insert(errors, string.format("Trailing backslash at position %d", startPos))
 				i += 1
 			elseif nextCh == "\\" then
-				push("rowsep", "\\\\", startPos)
+				push("rowsep", "\\\\", startPos, startPos + 1)
 				i += 2
 			elseif string.match(nextCh, "^[A-Za-z]$") ~= nil then
 				local name = string.match(src, "^([A-Za-z]+)", i + 1) :: string
-				push("command", name, startPos)
+				push("command", name, startPos, startPos + #name)
 				i += 1 + #name
 			else
-				push("command", nextCh, startPos)
+				push("command", nextCh, startPos, startPos + 1)
 				i += 2
 			end
 		elseif ch == "{" then
-			push("lbrace", ch, i)
+			push("lbrace", ch, i, i)
 			i += 1
 		elseif ch == "}" then
-			push("rbrace", ch, i)
+			push("rbrace", ch, i, i)
 			i += 1
 		elseif ch == "[" then
-			push("lbrack", ch, i)
+			push("lbrack", ch, i, i)
 			i += 1
 		elseif ch == "]" then
-			push("rbrack", ch, i)
+			push("rbrack", ch, i, i)
 			i += 1
 		elseif ch == "^" then
-			push("sup", ch, i)
+			push("sup", ch, i, i)
 			i += 1
 		elseif ch == "_" then
-			push("sub", ch, i)
+			push("sub", ch, i, i)
 			i += 1
 		elseif ch == "&" then
-			push("amp", ch, i)
+			push("amp", ch, i, i)
 			i += 1
 		elseif string.match(ch, "^[0-9]$") ~= nil then
 			local num = string.match(src, "^([0-9]+%.?[0-9]*)", i) :: string
-			push("number", num, i)
+			push("number", num, i, i + #num - 1)
 			i += #num
 		elseif string.match(ch, "^[A-Za-z]$") ~= nil then
-			push("ident", ch, i)
+			push("ident", ch, i, i)
 			i += 1
 		else
 			local utf8Char = string.match(src, "^" .. utf8.charpattern, i)
 			if utf8Char ~= nil then
-				push("symbol", utf8Char, i)
+				push("symbol", utf8Char, i, i + #utf8Char - 1)
 				i += #utf8Char
 			else
-				push("symbol", ch, i)
+				push("symbol", ch, i, i)
 				i += 1
 			end
 		end
 	end
 
-	push("eof", "", len + 1)
+	push("eof", "", len + 1, len)
 	return tokens
 end
 
@@ -308,28 +310,52 @@ local function addError(state: ParserState, msg: string)
 	table.insert(state.errors, msg)
 end
 
-local function readPlainGroupText(state: ParserState): string?
-	if peek(state).kind ~= "lbrace" then
+-- The source text from `firstPos` to the end of the last token read, exactly as it was written.
+local function sourceFrom(state: ParserState, firstPos: number): string
+	local previous = state.tokens[state.index - 1]
+	return string.sub(state.source, firstPos, previous.last)
+end
+
+local function commandText(name: string): string
+	local symbol = GREEK_AND_SYMBOLS[name]
+	if symbol ~= nil then
+		return symbol.text
+	elseif UPRIGHT_FUNCS[name] then
+		return name
+	end
+	return ESCAPED_LITERALS[name] or SPACE_COMMANDS[name] or ("\\" .. name)
+end
+
+-- Reads a {...} group as plain text, or returns nil if there isn't one. \text keeps the spaces between
+-- its words; math-mode groups such as \mathrm ignore them.
+local function readPlainGroup(state: ParserState, keepSpaces: boolean): string?
+	local open = peek(state)
+	if open.kind ~= "lbrace" then
 		return nil
 	end
 	consume(state)
+
 	local parts: { string } = {}
 	local braceDepth = 1
-	while peek(state).kind ~= "eof" and braceDepth > 0 do
-		local tok = consume(state)
+	local previous = open
+	while braceDepth > 0 do
+		local tok = peek(state)
+		if tok.kind == "eof" then
+			addError(state, string.format("Missing closing '}' for group at position %d", open.pos))
+			break
+		end
+		consume(state)
+		if keepSpaces and tok.pos > previous.last + 1 then
+			table.insert(parts, " ")
+		end
 		if tok.kind == "lbrace" then
 			braceDepth += 1
-			table.insert(parts, "{")
 		elseif tok.kind == "rbrace" then
 			braceDepth -= 1
-			if braceDepth > 0 then
-				table.insert(parts, "}")
-			end
-		elseif tok.kind == "command" then
-			table.insert(parts, "\\" .. tok.value)
 		else
-			table.insert(parts, tok.value)
+			table.insert(parts, if tok.kind == "command" then commandText(tok.value) else tok.value)
 		end
+		previous = tok
 	end
 	return table.concat(parts)
 end
@@ -385,29 +411,33 @@ local function isRowStop(tok: Token, stopOnRBrack: boolean): boolean
 	return false
 end
 
+-- Skips to the \end that closes this \begin and keeps everything between them as written.
+local function parseUnsupportedEnvironment(state: ParserState, envName: string, startPos: number): AstNode
+	local openCount = 1
+	while openCount > 0 do
+		local tok = peek(state)
+		if tok.kind == "eof" then
+			addError(state, string.format("Missing \\end{%s} for \\begin at position %d", envName, startPos))
+			break
+		end
+		consume(state)
+		if tok.kind == "command" and (tok.value == "begin" or tok.value == "end") then
+			if readPlainGroup(state, false) == envName then
+				openCount += if tok.value == "begin" then 1 else -1
+			end
+		end
+	end
+	return {
+		kind = "Fallback",
+		rawTex = sourceFrom(state, startPos),
+		reason = "Unsupported environment: " .. envName,
+	}
+end
+
 local function parseMatrix(state: ParserState, envName: string, startPos: number): AstNode
 	local delimSpec = MATRIX_DELIMS[envName]
 	if delimSpec == nil then
-		local rawParts = { "\\begin{" .. envName .. "}" }
-		while peek(state).kind ~= "eof" do
-			local tok = peek(state)
-			if tok.kind == "command" and tok.value == "end" then
-				consume(state)
-				local endName = readPlainGroupText(state) or ""
-				table.insert(rawParts, "\\end{" .. endName .. "}")
-				if endName == envName then
-					break
-				end
-			else
-				consume(state)
-				table.insert(rawParts, if tok.kind == "command" then "\\" .. tok.value else tok.value)
-			end
-		end
-		return {
-			kind = "Fallback",
-			rawTex = table.concat(rawParts),
-			reason = "Unsupported environment: " .. envName,
-		}
+		return parseUnsupportedEnvironment(state, envName, startPos)
 	end
 
 	local rows: { { AstNode } } = {}
@@ -417,7 +447,7 @@ local function parseMatrix(state: ParserState, envName: string, startPos: number
 		local tok = peek(state)
 		if tok.kind == "command" and tok.value == "end" then
 			consume(state)
-			local endName = readPlainGroupText(state)
+			local endName = readPlainGroup(state, false)
 			if endName ~= envName then
 				addError(
 					state,
@@ -442,10 +472,11 @@ local function parseMatrix(state: ParserState, envName: string, startPos: number
 			consume(state)
 			table.insert(rows, currentRow)
 			currentRow = {}
-		elseif sep.kind == "command" and sep.value == "end" then
-			-- Handled on next iteration.
-		else
-			addError(state, string.format("Unexpected token '%s' in %s at position %d", sep.value, envName, sep.pos))
+		elseif not (sep.kind == "command" and sep.value == "end") then
+			addError(
+				state,
+				string.format("Unexpected token '%s' in %s at position %d", sep.value, envName, sep.pos)
+			)
 			consume(state)
 		end
 	end
@@ -486,6 +517,14 @@ parseArg = function(state: ParserState): AstNode
 		return inner
 	end
 
+	if tok.kind == "number" and #tok.value > 1 then
+		-- As in LaTeX, an unbraced argument is one digit: \frac12 is 1/2, and x^10 is x^1 followed by 0.
+		local digit = string.sub(tok.value, 1, 1)
+		tok.value = string.sub(tok.value, 2)
+		tok.pos += 1
+		return { kind = "Glyph", text = digit, style = "normal" }
+	end
+
 	return parseAtom(state)
 end
 
@@ -493,7 +532,11 @@ parseAtom = function(state: ParserState): AstNode
 	if state.depth >= state.maxDepth then
 		addError(state, "Maximum recursion depth exceeded")
 		local tok = consume(state)
-		return { kind = "Fallback", rawTex = tok.value, reason = "Max recursion depth exceeded" }
+		return {
+			kind = "Fallback",
+			rawTex = sourceFrom(state, tok.pos),
+			reason = "Max recursion depth exceeded",
+		}
 	end
 
 	local tok = consume(state)
@@ -533,7 +576,10 @@ parseAtom = function(state: ParserState): AstNode
 				if peek(state).kind == "rbrack" then
 					consume(state)
 				else
-					addError(state, string.format("Missing ']' in \\sqrt optional index at position %d", tok.pos))
+					addError(
+						state,
+						string.format("Missing ']' in \\sqrt optional index at position %d", tok.pos)
+					)
 				end
 			end
 			local body = parseArg(state)
@@ -553,9 +599,12 @@ parseAtom = function(state: ParserState): AstNode
 			state.depth -= 1
 			return { kind = "Delim", left = leftDelim, right = rightDelim, body = body }
 		elseif name == "begin" then
-			local envName = readPlainGroupText(state)
+			local envName = readPlainGroup(state, false)
 			if envName == nil then
-				addError(state, string.format("Expected environment name after \\begin at position %d", tok.pos))
+				addError(
+					state,
+					string.format("Expected environment name after \\begin at position %d", tok.pos)
+				)
 				return { kind = "Fallback", rawTex = "\\begin", reason = "Missing environment name" }
 			end
 			state.depth += 1
@@ -563,9 +612,13 @@ parseAtom = function(state: ParserState): AstNode
 			state.depth -= 1
 			return node
 		elseif name == "text" or name == "mathrm" or name == "operatorname" then
-			local plain = readPlainGroupText(state)
+			local plain = readPlainGroup(state, name == "text")
 			if plain ~= nil then
-				return { kind = "Glyph", text = plain, style = if name == "operatorname" then "op" else "normal" }
+				return {
+					kind = "Glyph",
+					text = plain,
+					style = if name == "operatorname" then "op" else "normal",
+				}
 			end
 			addError(state, string.format("Expected '{...}' after \\%s at position %d", name, tok.pos))
 			return { kind = "Glyph", text = "", style = "normal" }
@@ -581,9 +634,13 @@ parseAtom = function(state: ParserState): AstNode
 		elseif ESCAPED_LITERALS[name] ~= nil then
 			return { kind = "Glyph", text = ESCAPED_LITERALS[name], style = "normal" }
 		else
+			-- Keep the brace arguments with the command, so a custom Fallback renderer gets all of \binom{n}{k}.
+			while peek(state).kind == "lbrace" do
+				readPlainGroup(state, false)
+			end
 			return {
 				kind = "Fallback",
-				rawTex = "\\" .. name,
+				rawTex = sourceFrom(state, tok.pos),
 				reason = "Unsupported command: \\" .. name,
 			}
 		end
@@ -670,6 +727,7 @@ function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
 	local tokens = tokenize(tex, maxTokens, errors)
 
 	local state: ParserState = {
+		source = tex,
 		tokens = tokens,
 		index = 1,
 		depth = 0,
@@ -681,7 +739,10 @@ function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
 
 	local trailing = peek(state)
 	if trailing.kind ~= "eof" then
-		addError(state, string.format("Unexpected trailing token '%s' at position %d", trailing.value, trailing.pos))
+		addError(
+			state,
+			string.format("Unexpected trailing token '%s' at position %d", trailing.value, trailing.pos)
+		)
 	end
 
 	return {
