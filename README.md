@@ -88,7 +88,7 @@ All of them are optional.
 | `scriptScale` | 0.7 | Size of a superscript or subscript compared with the text around it |
 | `ascentRatio` | 0.78 | Where a font's baseline is, as a share of the text size below the top of the line |
 | `mathAxisRatio` | 0.25 | Height of a fraction bar above the baseline, as a share of the text size |
-| `maxDepth` | 16 | Deepest nesting that is read |
+| `maxDepth` | 16 | How many fractions, scripts, roots or braces can sit inside each other; anything deeper shows its source and is reported in `errors` |
 | `maxTokens` | 512 | Most tokens that are read, where a letter, a whole number or a command counts as one; the rest is left out and reported in `errors` |
 | `measureText` | built in | Your own function for measuring text, of the type `MeasureFn` in `src/MathLayout.luau` |
 | `measureFallback` | the one you registered | Size of what your own `Fallback` renderer draws, see [Your own renderers](#your-own-renderers) |
@@ -117,13 +117,15 @@ RhoTeX.render(gui, [[c = 299{,}792{,}458]], {
 - Fractions: `\frac{a}{b}`.
   `\dfrac` and `\tfrac` give the same result.
 - Superscripts and subscripts: `x^2`, `a_i`, `x_i^2`, `r^{n-1}`.
+  To put one in front of a letter, start with empty braces: `{}^{14}\mathrm{C}`.
 - Greek: `\alpha \beta \gamma \delta \epsilon \varepsilon \zeta \eta \theta \vartheta \iota \kappa \lambda \mu \nu \xi \pi \rho \sigma \tau \upsilon \phi \varphi \chi \psi \omega` and `\Gamma \Delta \Theta \Lambda \Xi \Pi \Sigma \Phi \Psi \Omega`.
 - Operators: `+ - * /`, `\pm \mp \times \div \cdot \cup \cap`.
 - Relations: `= < >`, `\le \leq \ge \geq \ne \neq \approx \equiv \sim \in \notin \subset \subseteq`.
 - Arrows: `\to \rightarrow \leftarrow \Rightarrow \Leftarrow \Leftrightarrow`.
 - Other symbols: `\infty \partial \nabla \forall \exists \emptyset \dots \ldots \cdots \degree`.
 - Functions: `\sin \cos \tan \cot \sec \csc \arcsin \arccos \arctan \sinh \cosh \tanh \log \ln \exp \lim \det \max \min \gcd \mod`, and any other name with `\operatorname{name}`.
-- Upright text: `\text{if } x > 0` keeps its spaces, `\mathrm{kg}` ignores them.
+- Upright text: `\text{if } x > 0` keeps its spaces.
+  `\mathrm{kg}` ignores them and reads the rest as math, as in `\mathrm{m/s^2}`.
 - Spaces: `~`, `\,`, `\:`, `\;` and `\ ` (backslash, space) are all one space wide.
   `\quad` is four and `\qquad` eight.
 - Characters with a meaning in LaTeX: `\{ \} \% \_ \& \# \$ \|`.
@@ -161,7 +163,7 @@ For now, use plain `( )` and `[ ]`, which keep the height of the text.
 ## Broken input
 
 Broken TeX doesn't throw.
-RhoTeX draws what it could read and lists the problems in `view.errors`, most of them with a position.
+RhoTeX draws what it could read and lists the problems in `view.errors`, each with its position.
 For example, `\frac{a` gives `Missing closing '}' for group at position 6`.
 The list is empty when all is well.
 
@@ -183,7 +185,7 @@ Text you don't control does: what players type, what a web server sends, and wha
 
 Roblox removes games that show unfiltered text.
 It also limits a game's text features for at least 24 hours when players hold conversations outside `TextChatService`.
-It lifts the limit only after you publish an update.
+It lifts the limit only after you publish an update, and repeated violations can still get the game taken down.
 A formula board must not become a chat.
 
 This server Script handles formulas that players submit.
@@ -206,14 +208,10 @@ local showFormula = ReplicatedStorage:WaitForChild("ShowFormula") :: RemoteEvent
 local lastSubmit: { [Player]: number } = {}
 
 -- What players will read. The source can hide it: b{}a{}d is drawn as "bad".
-local function drawnText(tex: string): string
-	local holder = Instance.new("Folder")
-	RhoTeX.render(holder, tex)
-	local text = ""
-	for _, object in holder:GetDescendants() do
-		if object:IsA("TextLabel") then
-			text ..= object.Text
-		end
+local function drawnText(box: RhoTeX.Box): string
+	local text = box.payload.text or ""
+	for _, child in ipairs(box.children or {}) do
+		text ..= drawnText(child)
 	end
 	return text
 end
@@ -221,7 +219,8 @@ end
 -- Filters the source and the drawn text in one call, so each submission counts once.
 local function passesFilter(tex: string, userId: number): boolean
 	local ok, unchanged = pcall(function()
-		local text = `{tex} {drawnText(tex)}`
+		local view = RhoTeX.render(Instance.new("Folder"), tex)
+		local text = `{tex} {drawnText(view.box)}`
 		return TextService:FilterStringAsync(text, userId):GetNonChatStringForBroadcastAsync() == text
 	end)
 	return ok and unchanged
@@ -262,7 +261,7 @@ The kinds are `Text`, `Rule` (fraction bars), `Group` and `Fallback` (whatever R
 
 - The handler gets the box and a context with `color` and `renderBox(child)`, and returns a GuiObject.
   RhoTeX sets its position and size from the box.
-- For `Fallback`, `box.payload.rawTex` is the source.
+- For `Fallback`, `box.payload.rawTex` is the source, also for what shows a placeholder, such as `\sqrt{x}`.
   `measure` gets the source and the font size.
   It returns the `width`, `ascent` and `descent` your drawing needs, so the formula leaves room for it.
 - Both can return nil for something they don't know, and RhoTeX then draws it as usual.
