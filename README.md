@@ -1,12 +1,14 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-on-dark.svg">
-  <img src="assets/brand/logo-on-light.svg" alt="RhoTeX" width="320">
-</picture>
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-on-dark.svg">
+    <img src="assets/brand/logo-on-light.svg" alt="RhoTeX" width="320">
+  </picture>
+</h1>
 
 LaTeX math, drawn natively in Roblox.
 
 RhoTeX covers a subset of LaTeX and is written in strict Luau.
-It uses only ordinary UI objects (TextLabels and Frames).
+It uses only ordinary UI objects (`TextLabel` and `Frame`).
 It doesn't use `EditableImage`, so it needs no Mesh / Image API access.
 
 ![Six formulas drawn by RhoTeX in Roblox Studio](docs/example.png)
@@ -25,12 +27,12 @@ Then map its `src` folder inside `"ReplicatedStorage"`:
 }
 ```
 
-If your game doesn't use Rojo, start in a copy of the repository:
+If your game doesn't use Rojo, build a place file from a copy of the repository:
 
 1. Run `rokit install`, which needs [Rokit](https://github.com/rojo-rbx/rokit).
 2. Run `rojo build default.project.json --output rhotex.rbxlx`.
-3. Open that place in Studio.
-4. Copy `RhoTeX` from ReplicatedStorage into your game's ReplicatedStorage.
+3. Open `rhotex.rbxlx` in Roblox Studio.
+4. Copy `RhoTeX` from `ReplicatedStorage` into your game's `ReplicatedStorage`.
 
 ## Draw a formula
 
@@ -61,15 +63,15 @@ With `Global`, a container with a raised ZIndex hides the formula inside it.
 `Sibling` avoids that.
 
 The container can be a ScreenGui, a SurfaceGui or any Frame.
-`render` also works in server scripts.
+`render` also runs in server scripts; if `TextService:GetTextBoundsAsync` cannot measure text on a server, layout falls back to estimated glyph widths.
 The first call can yield for a moment while a font loads.
 
 `render` returns these:
 
 | Field | What it is |
 | --- | --- |
-| `view.root` | The GuiObject to move, anchor or scale |
-| `view.box` | The formula's `width`, `ascent` and `descent` in pixels |
+| `view.root` | The GuiObject to move, anchor or scale (a `TextLabel` for a single glyph, or a transparent `Frame` otherwise) |
+| `view.box` | The root layout box, including `width`, `ascent` and `descent` in pixels |
 | `view.errors` | The problems found, see [Broken input](#broken-input) |
 | `view:unmount()` | Removes the formula, and calling it twice is fine |
 
@@ -85,18 +87,20 @@ All of them are optional.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `fontSize` | 24 | Text size, rounded to a whole number; Roblox draws text at 100 at most, so anything above counts as 100 |
+| `fontSize` | 24 | Text size in pixels, rounded and clamped to 1–100 (Roblox draws text at 100 at most) |
 | `color` | black | Color of the text and the fraction bars |
 | `fonts` | Merriweather, and Roboto Mono for `mono` | A table with `normal` (digits, signs and upright text), `italic` (variables), `op` (function names) and `mono` (source of unsupported commands); leave out the ones you don't change |
-| `minFontSize` | 8 | Smallest size for scripts and nested fractions |
+| `minFontSize` | 8 | Smallest size for scripts and nested fractions, rounded and clamped to 1–100 |
 | `fracScale` | 0.85 | Size of a numerator or denominator compared with the text around the fraction |
 | `scriptScale` | 0.7 | Size of a superscript or subscript compared with the text around it |
 | `ascentRatio` | 0.78 | Where a font's baseline is, as a share of the text size below the top of the line |
 | `mathAxisRatio` | 0.25 | Height of a fraction bar above the baseline, as a share of the text size |
-| `maxDepth` | 16 | How many fractions, scripts, roots or braces can sit inside each other; anything deeper shows its source and is reported in `errors` |
-| `maxTokens` | 512 | Most tokens that are read, where a letter, a whole number or a command counts as one; the rest is left out and reported in `errors` |
+| `maxDepth` | 16 | How many nested groups, fractions, scripts, roots, `\left...\right` blocks, matrices or `\mathrm` blocks can sit inside each other; anything deeper shows its source and is reported in `errors` |
+| `maxTokens` | 512 | Most tokens read from the source (each letter, number, command, brace, operator or punctuation mark counts as one); the rest is left out and reported in `errors` |
 | `measureText` | built in | Your own function for measuring text, of the type `MeasureFn` in `src/MathLayout.luau` |
 | `measureFallback` | the one you registered | Size of what your own `Fallback` renderer draws, see [Your own renderers](#your-own-renderers) |
+
+Each entry in `fonts` is a `FontSpec` table with `family: string`, plus optional `weight: Enum.FontWeight`, `style: Enum.FontStyle`, or `fontFace: Font` (when set, `fontFace` overrides the other fields, which lets you pass Creator Store fonts from `Font.fromId`).
 
 Merriweather draws old-style digits, so 3, 4, 5, 7 and 9 hang below the line.
 Roblox can't switch them to full-height digits.
@@ -125,7 +129,7 @@ RhoTeX.render(gui, [[c = 299{,}792{,}458]], {
   To put one in front of a letter, start with empty braces: `{}^{14}\mathrm{C}`.
 - Greek: `\alpha \beta \gamma \delta \epsilon \varepsilon \zeta \eta \theta \vartheta \iota \kappa \lambda \mu \nu \xi \pi \rho \sigma \tau \upsilon \phi \varphi \chi \psi \omega` and `\Gamma \Delta \Theta \Lambda \Xi \Pi \Sigma \Phi \Psi \Omega`.
 - Operators: `+ - * /`, `\pm \mp \times \div \cdot \cup \cap`.
-- Relations: `= < >`, `\le \leq \ge \geq \ne \neq \approx \equiv \sim \in \notin \subset \subseteq`.
+- Relations: `= < >`, `\le \leq \ge \geq \ne \neq \approx \equiv \sim \in \notin \subset \subseteq` (`\sim` draws ASCII `~` because Roblox's bundled fonts lack U+223C).
 - Arrows: `\to \rightarrow \leftarrow \Rightarrow \Leftarrow \Leftrightarrow`.
 - Other symbols: `\infty \partial \nabla \forall \exists \emptyset \dots \ldots \cdots \degree`.
 - Functions: `\sin \cos \tan \cot \sec \csc \arcsin \arccos \arctan \sinh \cosh \tanh \log \ln \exp \lim \det \max \min \gcd \mod`, and any other name with `\operatorname{name}`.
@@ -143,8 +147,8 @@ As in LaTeX:
 - `x^10` is x to the power 1, followed by 0.
   Write `x^{10}`.
   In the same way, `\frac12` is one half.
-- Typed spaces don't show.
-  Use `~` or `\,`.
+- Typed spaces don't show, and a typed `~` is a space rather than a tilde.
+  Use `~` or `\,` for spaces, and `\sim` for a tilde.
 - A comma adds a small gap.
   Write `1{,}000` for a number.
 
@@ -169,8 +173,58 @@ For now, use plain `( )` and `[ ]`, which keep the height of the text.
 
 Broken TeX doesn't throw.
 RhoTeX draws what it could read and lists the problems in `view.errors`, each with its position.
-For example, `\frac{a` gives `Missing closing '}' for group at position 6`.
+For example, `{a` gives `Missing closing '}' for group at position 1`, and `\frac{a` reports both `Missing closing '}' for group at position 6` and `Expected argument at position 8`.
 The list is empty when all is well.
+
+## Your own renderers
+
+`RhoTeX.registerRenderer(kind, handler, measure)` replaces the active handler for one kind of box in every later `render` call.
+The kinds are `Text`, `Rule` (fraction bars), `Group` and `Fallback` (whatever RhoTeX can't draw).
+
+- Only one handler per kind is active at a time; registering a new one replaces the previous one.
+- The handler receives `(box, context)` where `context` has `color` and `renderBox(child)`, and returns a `GuiObject`.
+  RhoTeX sets its `Position` and `Size` from the box (`x`, `y`, `width`, `ascent + descent`).
+- Only `Fallback` accepts a `measure` function; passing `measure` for any other kind throws an error.
+  Registering a new `Fallback` handler without `measure` clears any previously registered `measure`.
+- For `Fallback`, `box.payload.rawTex` is the source, including constructs that show a placeholder such as `\sqrt{x}`.
+  `measure(rawTex, fontSize)` returns `{ width, ascent, descent }` so the formula leaves room for your drawing.
+- Both functions can return `nil` for input they don't handle, and RhoTeX then draws it with the built-in renderer.
+- Pass `nil` as the handler to restore the built-in renderer (and clear `measure` for `Fallback`).
+
+Each `box` has `kind`, `x`, `y`, `width`, `ascent`, `descent`, `payload` and optional `children`:
+
+| Kind | `box.payload` fields |
+| --- | --- |
+| `Text` | `text`, `style`, `font` (`FontSpec`), `fontSize` |
+| `Rule` | `thickness` |
+| `Group` | `ruleY` on fractions; empty table otherwise |
+| `Fallback` | `text`, `rawTex`, `reason`, `font` (`FontSpec`), `fontSize` |
+
+To convert `box.payload.font` to a Roblox `Font` inside a custom handler, call `MathLayout.resolveFontFace(box.payload.font)` from `ReplicatedStorage.RhoTeX.MathLayout`.
+
+This sample draws `\coin` as a picture (`gui` is the ScreenGui from the first sample):
+
+```luau
+RhoTeX.registerRenderer("Fallback", function(box)
+	if box.payload.rawTex ~= "\\coin" then
+		return nil
+	end
+	local image = Instance.new("ImageLabel")
+	image.BackgroundTransparency = 1
+	image.Image = "rbxassetid://YOUR_IMAGE_ID"
+	return image
+end, function(rawTex, fontSize)
+	if rawTex ~= "\\coin" then
+		return nil
+	end
+	return { width = fontSize, ascent = math.round(fontSize * 0.8), descent = math.round(fontSize * 0.2) }
+end)
+
+RhoTeX.render(gui, [[5\coin + 3\coin = 8\coin]])
+```
+
+A renderer built on `EditableImage` could plug in here.
+RhoTeX doesn't contain one.
 
 ## Text from players
 
@@ -182,11 +236,12 @@ Text you don't control does: what players type, what a web server sends, and wha
 - Filter once per submission, not at each keystroke.
   Filter saved formulas again when you load them.
 - If the filter call fails, show the formula to nobody.
-  It always fails for an author who isn't in the server.
+  It always fails when the author isn't in the current server, so saved formulas can only be refiltered with the author's `UserId` when that author joins.
 - Accept at most one submission per player every 60 seconds.
   Enforce it on the server, because players can bypass a timer that runs on the client.
 - Filtering the source isn't enough, because markup can split a word: `b{}a{}d` is drawn as "bad".
   Filter the text that will be drawn as well.
+  If you register a custom `Fallback` renderer (for example for `\sqrt` or matrices), `drawnText(view.box)` sees only the placeholder (such as `[Sqrt]`), so filter the inner text it renders too.
 
 Roblox removes games that show unfiltered text.
 It also limits a game's text features for at least 24 hours when players hold conversations outside `TextChatService`.
@@ -196,7 +251,7 @@ A formula board must not become a chat.
 This server Script handles formulas that players submit.
 It expects two RemoteEvents in ReplicatedStorage, `SubmitFormula` and `ShowFormula`.
 On the client, call `RhoTeX.render` when `ShowFormula` fires.
-The script ignores a formula if the filter changes any part of it, or if the player sent another one in the last 60 seconds.
+The script ignores empty input, formulas changed in any way by the filter, and submissions sent within 60 seconds of the player's last one.
 
 ```luau
 local Players = game:GetService("Players")
@@ -212,6 +267,11 @@ local submitFormula = ReplicatedStorage:WaitForChild("SubmitFormula") :: RemoteE
 local showFormula = ReplicatedStorage:WaitForChild("ShowFormula") :: RemoteEvent
 local lastSubmit: { [Player]: number } = {}
 
+-- Avoids server-side font measurement when extracting text for filtering.
+local function zeroMeasure()
+	return { width = 0, height = 0 }
+end
+
 -- What players will read. The source can hide it: b{}a{}d is drawn as "bad".
 local function drawnText(box: RhoTeX.Box): string
 	local text = box.payload.text or ""
@@ -223,16 +283,19 @@ end
 
 -- Filters the source and the drawn text in one call, so each submission counts once.
 local function passesFilter(tex: string, userId: number): boolean
+	local folder = Instance.new("Folder")
 	local ok, unchanged = pcall(function()
-		local view = RhoTeX.render(Instance.new("Folder"), tex)
+		local view = RhoTeX.render(folder, tex, { measureText = zeroMeasure })
 		local text = `{tex} {drawnText(view.box)}`
+		view:unmount()
 		return TextService:FilterStringAsync(text, userId):GetNonChatStringForBroadcastAsync() == text
 	end)
+	folder:Destroy()
 	return ok and unchanged
 end
 
 submitFormula.OnServerEvent:Connect(function(player: Player, tex: unknown)
-	if type(tex) ~= "string" or #tex > MAX_LENGTH then
+	if type(tex) ~= "string" or #tex == 0 or #tex > MAX_LENGTH or not string.find(tex, "%S") then
 		return
 	end
 
@@ -258,43 +321,6 @@ Read more in Roblox's docs:
 - [Text filtering](https://create.roblox.com/docs/ui/text-filtering)
 - [Temporary text limits](https://create.roblox.com/docs/ui/temporary-limits)
 - [Chat system guidelines](https://create.roblox.com/docs/chat/guidelines)
-
-## Your own renderers
-
-`RhoTeX.registerRenderer(kind, handler, measure)` changes how one kind of box is drawn by every later `render`.
-The kinds are `Text`, `Rule` (fraction bars), `Group` and `Fallback` (whatever RhoTeX can't draw).
-
-- The handler gets the box and a context with `color` and `renderBox(child)`, and returns a GuiObject.
-  RhoTeX sets its position and size from the box.
-- For `Fallback`, `box.payload.rawTex` is the source, also for what shows a placeholder, such as `\sqrt{x}`.
-  `measure` gets the source and the font size.
-  It returns the `width`, `ascent` and `descent` your drawing needs, so the formula leaves room for it.
-- Both can return nil for something they don't know, and RhoTeX then draws it as usual.
-- Pass nil as the handler to put the built-in one back.
-
-This sample draws `\coin` as a picture (`gui` is the ScreenGui from the first sample):
-
-```luau
-RhoTeX.registerRenderer("Fallback", function(box)
-	if box.payload.rawTex ~= "\\coin" then
-		return nil
-	end
-	local image = Instance.new("ImageLabel")
-	image.BackgroundTransparency = 1
-	image.Image = "rbxassetid://YOUR_IMAGE_ID"
-	return image
-end, function(rawTex, fontSize)
-	if rawTex ~= "\\coin" then
-		return nil
-	end
-	return { width = fontSize, ascent = math.round(fontSize * 0.8), descent = math.round(fontSize * 0.2) }
-end)
-
-RhoTeX.render(gui, [[5\coin + 3\coin = 8\coin]])
-```
-
-A renderer built on `EditableImage` could plug in here.
-RhoTeX doesn't contain one.
 
 ## How it works
 
@@ -322,5 +348,4 @@ MIT, see `LICENSE`.
 RhoTeX is an independent project.
 It isn't affiliated with or endorsed by Roblox Corporation or the LaTeX Project.
 
-The rho in the logo comes from a KaTeX font, used under the MIT License.
-The name is drawn from STIX Two Text, under the SIL Open Font License.
+The rho in the logo comes from a KaTeX font and the name is drawn from STIX Two Text, both under the SIL Open Font License 1.1.
