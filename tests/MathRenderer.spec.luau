@@ -1,0 +1,374 @@
+--!strict
+
+local RhoTeX = require("../src")
+local MathLayout = require("../src/MathLayout")
+local MathRenderer = require("../src/MathRenderer")
+local MathParser = require("../src/MathParser")
+
+type Box = RhoTeX.Box
+
+local passed = 0
+local failed = 0
+local failures: { string } = {}
+
+local function assertTrue(cond: boolean, message: string)
+	if not cond then
+		error(message, 2)
+	end
+end
+
+local function assertEq(actual: any, expected: any, label: string)
+	if actual ~= expected then
+		error(string.format("%s: expected %s, got %s", label, tostring(expected), tostring(actual)), 2)
+	end
+end
+
+local function runTest(name: string, fn: () -> ())
+	local ok, err = pcall(fn :: () -> ...any)
+	if ok then
+		passed += 1
+	else
+		failed += 1
+		table.insert(failures, string.format("[FAIL] %s -> %s", name, tostring(err)))
+	end
+end
+
+local function withRegistration(kind: string, fn: () -> ())
+	local ok, err = pcall(fn :: () -> ...any)
+	RhoTeX.registerRenderer(kind, nil)
+	if not ok then
+		error(err, 0)
+	end
+end
+
+local function expectError(fn: () -> (), fragment: string)
+	local ok, err = pcall(fn :: () -> ...any)
+	assertTrue(not ok, "expected an error mentioning " .. fragment)
+	assertTrue(string.find(tostring(err), fragment, 1, true) ~= nil, "unexpected error: " .. tostring(err))
+end
+
+local function fakeMeasure(text: string, _font: MathLayout.FontSpec, size: number): MathLayout.TextMetrics
+	return { width = math.ceil((utf8.len(text) or #text) * size / 2), height = size }
+end
+
+local color = Color3.new(0.5, 0.25, 1)
+local options: RhoTeX.RenderOptions = { measureText = fakeMeasure, color = color }
+
+local function childrenOf(box: Box): { Box }
+	return box.children or error("expected children", 2)
+end
+
+local function checkPlacement(box: Box, object: GuiObject)
+	assertEq(object.Position, UDim2.fromOffset(box.x, box.y), box.kind .. " position")
+	assertEq(object.Size, UDim2.fromOffset(box.width, box.ascent + box.descent), box.kind .. " size")
+end
+
+local function checkLabel(box: Box, object: GuiObject)
+	assertTrue(object:IsA("TextLabel"), "expected TextLabel")
+	local label = object :: TextLabel
+	assertEq(label.Text, box.payload.text, "text")
+	assertEq(label.FontFace, MathLayout.resolveFontFace(box.payload.font), "font")
+	assertEq(label.TextSize, box.payload.fontSize, "size")
+	assertEq(label.TextColor3, color, "color")
+	assertEq(label.BackgroundTransparency, 1, "background")
+	assertEq(label.BorderSizePixel, 0, "border")
+	assertEq(label.TextXAlignment, Enum.TextXAlignment.Left, "horizontal alignment")
+	assertEq(label.TextYAlignment, Enum.TextYAlignment.Top, "vertical alignment")
+	assertEq(label.RichText, false, "rich text")
+	assertEq(label.TextWrapped, false, "wrapping")
+	assertEq(label.TextScaled, false, "scaling")
+	assertEq(label.AutoLocalize, false, "localization")
+end
+
+runTest("Text draws a plain label with the measured font", function()
+	local view = RhoTeX.render(Instance.new("Frame"), "x", options)
+	checkLabel(view.box, view.root)
+end)
+
+runTest("Fallback draws the layout's single line of text", function()
+	local view = RhoTeX.render(Instance.new("Frame"), "\\foo{a\n b}", options)
+	checkLabel(view.box, view.root)
+end)
+
+runTest("Rule fills the measured thickness with the formula color", function()
+	local view = RhoTeX.render(Instance.new("Frame"), "\\frac12", options)
+	local rule = childrenOf(view.box)[2]
+	local frame = view.root:GetChildren()[2] :: Frame
+	assertEq(rule.kind, "Rule", "fraction bar")
+	assertEq(frame.ClassName, "Frame", "rule class")
+	assertEq(frame.Size.Y.Offset, rule.payload.thickness, "thickness")
+	assertEq(frame.BackgroundColor3, color, "fill")
+	assertEq(frame.BackgroundTransparency, 0, "opacity")
+	assertEq(frame.BorderSizePixel, 0, "border")
+end)
+
+local classes: { [string]: string } =
+	{ Group = "Frame", Rule = "Frame", Text = "TextLabel", Fallback = "TextLabel" }
+
+local function checkTree(box: Box, object: GuiObject)
+	checkPlacement(box, object)
+	assertEq(object.ClassName, classes[box.kind], box.kind .. " class")
+	if box.kind == "Group" then
+		assertEq(object.BackgroundTransparency, 1, "group background")
+		assertEq(object.BorderSizePixel, 0, "group border")
+	end
+	local children = object:GetChildren()
+	local boxes = box.children or {}
+	assertEq(#children, #boxes, box.kind .. " child count")
+	for i, child in ipairs(boxes) do
+		checkTree(child, children[i] :: GuiObject)
+	end
+end
+
+runTest("every object matches its box in a mixed formula", function()
+	local view = RhoTeX.render(Instance.new("Frame"), "x = \\frac{-b}{2a} + y_i^2 + \\foo{z}", options)
+	checkTree(view.box, view.root)
+end)
+
+runTest("text tags remain literal", function()
+	local view = RhoTeX.render(Instance.new("Frame"), "\\text{<b>hi</b>}", options)
+	local label = view.root :: TextLabel
+	assertEq(label.Text, "<b>hi</b>", "tags")
+	assertEq(label.RichText, false, "plain text")
+end)
+
+runTest("fontSize reaches layout and the label", function()
+	local view = RhoTeX.render(Instance.new("Frame"), "x", { measureText = fakeMeasure, fontSize = 37 })
+	assertEq(view.box.payload.fontSize, 37, "layout size")
+	assertEq((view.root :: TextLabel).TextSize, 37, "label size")
+end)
+
+runTest("color defaults to black", function()
+	local view = RhoTeX.render(Instance.new("Frame"), "x", { measureText = fakeMeasure })
+	assertEq((view.root :: TextLabel).TextColor3, Color3.new(0, 0, 0), "default color")
+end)
+
+runTest("maxDepth limits parsing", function()
+	local view = RhoTeX.render(Instance.new("Frame"), "{{x}}", { measureText = fakeMeasure, maxDepth = 1 })
+	assertTrue(#view.errors > 0, "depth limit ignored")
+end)
+
+runTest("maxTokens limits parsing", function()
+	local view = RhoTeX.render(Instance.new("Frame"), "x+y", { measureText = fakeMeasure, maxTokens = 1 })
+	assertTrue(#view.errors > 0, "token limit ignored")
+	assertEq((view.root :: TextLabel).Text, "x", "parsed prefix")
+end)
+
+runTest("broken TeX mounts the readable part and reports the parser errors", function()
+	local container = Instance.new("Frame")
+	local tex = "x\\"
+	local view = RhoTeX.render(container, tex, options)
+	assertEq(view.root.Parent, container, "mounted root")
+	assertEq((view.root :: TextLabel).Text, "x", "readable part")
+	assertTrue(#view.errors > 0, "missing parse error")
+	assertEq(table.concat(view.errors), table.concat(MathParser.parse(tex).errors), "parser errors")
+end)
+
+runTest("good TeX has no errors", function()
+	local view = RhoTeX.render(Instance.new("Frame"), "x+y", options)
+	assertEq(#view.errors, 0, "error count")
+end)
+
+local function image(): GuiObject
+	local object = Instance.new("ImageLabel")
+	object.Position = UDim2.fromScale(1, 1)
+	object.Size = UDim2.fromScale(1, 1)
+	return object
+end
+
+local metrics = { width = 61, ascent = 7, descent = 11 }
+local function measure(): MathLayout.FallbackMetrics
+	return metrics
+end
+
+local raw = "\\foo{a\n b}"
+
+runTest("registered measurement works with reused frozen options", function()
+	withRegistration("Fallback", function()
+		local frozen: RhoTeX.RenderOptions = { measureText = fakeMeasure }
+		table.freeze(frozen)
+		RhoTeX.registerRenderer("Fallback", image, measure)
+		local container = Instance.new("Frame")
+		assertEq(RhoTeX.render(container, raw, frozen).box.width, metrics.width, "registered width")
+		RhoTeX.render(container, "x", frozen)
+		assertEq(frozen.measureFallback, nil, "no injected measure")
+		assertEq(frozen.measureText, fakeMeasure, "original measureText")
+	end)
+end)
+
+runTest("custom Fallback receives raw TeX and aligns the measured image with its neighbours", function()
+	withRegistration("Fallback", function()
+		local seen: Box? = nil
+		RhoTeX.registerRenderer("Fallback", function(box: Box, context: RhoTeX.RenderContext)
+			seen = box
+			assertEq(box.payload.rawTex, raw, "handler source")
+			assertEq(context.color, color, "context color")
+			return image()
+		end, function(tex: string, _size: number)
+			assertEq(tex, raw, "measurement source")
+			return metrics
+		end)
+		local view = RhoTeX.render(Instance.new("Frame"), "x" .. raw .. "y", options)
+		local boxes = childrenOf(view.box)
+		local box = boxes[2]
+		assertEq(seen, box, "handler box")
+		assertEq(box.width, metrics.width, "width")
+		assertEq(box.ascent, metrics.ascent, "ascent")
+		assertEq(box.descent, metrics.descent, "descent")
+		local objects = view.root:GetChildren()
+		assertEq(objects[2].ClassName, "ImageLabel", "image")
+		for i, child in ipairs(boxes) do
+			local object = objects[i] :: GuiObject
+			checkPlacement(child, object)
+			assertEq(object.Position.Y.Offset + child.ascent, view.box.ascent, "shared baseline")
+		end
+	end)
+end)
+
+runTest("per-call measurement overrides the registered measurement for that call only", function()
+	withRegistration("Fallback", function()
+		RhoTeX.registerRenderer("Fallback", image, measure)
+		local container = Instance.new("Frame")
+		local view = RhoTeX.render(container, raw, {
+			measureText = fakeMeasure,
+			measureFallback = function()
+				return { width = 42, ascent = 21, descent = 4 }
+			end,
+		})
+		assertEq(view.box.width, 42, "local width")
+		assertEq(RhoTeX.render(container, raw, options).box.width, metrics.width, "registered width")
+	end)
+end)
+
+local function checkTextSize(box: Box)
+	local expected = MathLayout.layout(MathParser.parse(raw).ast, options)
+	assertEq(box.width, expected.width, "text width")
+	assertEq(box.ascent, expected.ascent, "text ascent")
+	assertEq(box.descent, expected.descent, "text descent")
+end
+
+runTest("replacing Fallback without a measure restores text metrics", function()
+	withRegistration("Fallback", function()
+		RhoTeX.registerRenderer("Fallback", image, measure)
+		RhoTeX.registerRenderer("Fallback", image)
+		local view = RhoTeX.render(Instance.new("Frame"), raw, options)
+		checkTextSize(view.box)
+		assertEq(view.root.ClassName, "ImageLabel", "replacement")
+	end)
+end)
+
+runTest("resetting Fallback restores label and text metrics only for later views", function()
+	withRegistration("Fallback", function()
+		local container = Instance.new("Frame")
+		RhoTeX.registerRenderer("Fallback", image, measure)
+		local first = RhoTeX.render(container, raw, options)
+		RhoTeX.registerRenderer("Fallback", nil)
+		local nextView = RhoTeX.render(container, raw, options)
+		checkLabel(nextView.box, nextView.root)
+		checkTextSize(nextView.box)
+		checkPlacement(nextView.box, nextView.root)
+		assertEq(first.root.Parent, container, "original still mounted")
+		assertEq(first.root.ClassName, "ImageLabel", "original image")
+		checkPlacement(first.box, first.root)
+	end)
+end)
+
+runTest("a nil Fallback handler discards even a supplied measure", function()
+	withRegistration("Fallback", function()
+		RhoTeX.registerRenderer("Fallback", nil, measure)
+		local view = RhoTeX.render(Instance.new("Frame"), raw, options)
+		checkTextSize(view.box)
+		checkLabel(view.box, view.root)
+	end)
+end)
+
+local function makeBox(kind: string): Box
+	-- Layout's BoxKind union only lists the built-in kinds.
+	return { kind = kind :: any, x = 3, y = 5, width = 12, ascent = 8, descent = 4, payload = {} }
+end
+
+runTest("a new kind can be drawn unparented and removed", function()
+	withRegistration("Diagram", function()
+		local box = makeBox("Diagram")
+		MathRenderer.register("Diagram", image)
+		local object = MathRenderer.render(box, color)
+		assertEq(object.ClassName, "ImageLabel", "registered class")
+		assertEq(object.Parent, nil, "detached root")
+		checkPlacement(box, object)
+		MathRenderer.register("Diagram", nil)
+		expectError(function()
+			MathRenderer.render(box, color)
+		end, "Diagram")
+	end)
+end)
+
+local function checkHandlerError(kind: string, handler: RhoTeX.RenderHandler, fragment: string)
+	withRegistration(kind, function()
+		local container = Instance.new("Frame")
+		RhoTeX.registerRenderer(kind, handler)
+		expectError(function()
+			RhoTeX.render(container, "x" .. raw, options)
+		end, fragment)
+		assertEq(#container:GetChildren(), 0, "container must stay empty")
+	end)
+end
+
+runTest("an absent return names the failing kind and mounts nothing", function()
+	checkHandlerError("Fallback", function() end :: any, "Fallback")
+end)
+
+runTest("a non-GuiObject instance is rejected before mounting", function()
+	checkHandlerError(
+		"Fallback",
+		function()
+			return Instance.new("Folder")
+		end :: any,
+		"Fallback"
+	)
+end)
+
+runTest("a handler error reaches the caller without mounting a partial formula", function()
+	checkHandlerError("Fallback", function()
+		error("image unavailable")
+	end, "image unavailable")
+end)
+
+for _, kind in ipairs({ "SliceGlyph", "Path" }) do
+	runTest("missing " .. kind .. " handler names the kind and mounts nothing", function()
+		checkHandlerError("Group", function(_box: Box, context: RhoTeX.RenderContext)
+			return context.renderBox(makeBox(kind))
+		end, kind)
+	end)
+end
+
+runTest("only Fallback accepts a measure", function()
+	withRegistration("Text", function()
+		expectError(function()
+			RhoTeX.registerRenderer("Text", image, measure)
+		end, "Fallback")
+	end)
+end)
+
+runTest("unmount destroys just this formula and is safe twice", function()
+	local container = Instance.new("Frame")
+	local sibling = Instance.new("Frame")
+	sibling.Parent = container
+	local view = RhoTeX.render(container, "x+y", options)
+	local child = view.root:GetChildren()[1]
+	view:unmount()
+	view:unmount()
+	assertEq(#container:GetChildren(), 1, "remaining child count")
+	assertEq(sibling.Parent, container, "sibling preserved")
+	assertEq(child.Parent, nil, "formula descendants destroyed")
+end)
+
+print(string.format("MathRenderer.spec: %d passed, %d failed", passed, failed))
+for _, msg in ipairs(failures) do
+	warn(msg)
+end
+
+return {
+	passed = passed,
+	failed = failed,
+	failures = failures,
+}

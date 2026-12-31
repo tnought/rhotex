@@ -1,0 +1,59 @@
+--!strict
+-- ReplicatedStorage/RhoTeX/init.luau
+-- Public API: draws a subset of LaTeX math with ordinary Roblox UI objects.
+
+local MathParser = require("@self/MathParser")
+local MathLayout = require("@self/MathLayout")
+local MathRenderer = require("@self/MathRenderer")
+
+export type Box = MathLayout.Box
+export type MeasureFallbackFn = MathLayout.MeasureFallbackFn
+export type RenderContext = MathRenderer.RenderContext
+export type RenderHandler = MathRenderer.RenderHandler
+
+export type RenderOptions = MathLayout.LayoutOptions & MathParser.ParseOptions & {
+	color: Color3?, -- black if left out
+}
+
+export type View = {
+	root: GuiObject, -- the formula, to move or anchor as you like
+	box: Box, -- its layout: width, ascent and descent help to line it up with other text
+	errors: { string }, -- what the parser couldn't read, empty when all is well
+	unmount: (self: View) -> (),
+}
+
+local RhoTeX = {}
+local fallbackMeasure: MeasureFallbackFn? = nil
+
+local function unmount(self: View)
+	self.root:Destroy()
+end
+
+-- Draws `tex` in `container`. Broken TeX isn't an error: what could be read is drawn, and the rest is listed in
+-- the view's `errors`. The first call may yield for a moment while a font loads.
+function RhoTeX.render(container: Instance, tex: string, options: RenderOptions?): View
+	local result = MathParser.parse(tex, options)
+	local layoutOptions: MathLayout.LayoutOptions = options or {}
+	if fallbackMeasure and not layoutOptions.measureFallback then
+		layoutOptions = table.clone(layoutOptions)
+		layoutOptions.measureFallback = fallbackMeasure
+	end
+	local box = MathLayout.layout(result.ast, layoutOptions)
+	local color = if options and options.color then options.color else Color3.new(0, 0, 0)
+	local root = MathRenderer.render(box, color)
+	root.Parent = container
+	return { root = root, box = box, errors = result.errors, unmount = unmount }
+end
+
+-- Changes how later calls to render draw one kind of box, in the whole game. A nil handler puts the built-in
+-- one back. `measure` goes with a Fallback handler and gives the size of its drawing for a TeX string.
+function RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure: MeasureFallbackFn?)
+	if kind == "Fallback" then
+		fallbackMeasure = if handler then measure else nil
+	elseif measure then
+		error("Only Fallback accepts a measure function", 2)
+	end
+	MathRenderer.register(kind, handler)
+end
+
+return RhoTeX
