@@ -1,6 +1,11 @@
-# RhoTeX
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-on-dark.svg">
+  <img src="assets/brand/logo-on-light.svg" alt="RhoTeX" width="320">
+</picture>
 
-RhoTeX draws a subset of LaTeX math in Roblox UI, in strict Luau.
+LaTeX math, drawn natively in Roblox.
+
+RhoTeX covers a subset of LaTeX and is written in strict Luau.
 It uses only ordinary UI objects (TextLabels and Frames).
 It doesn't use `EditableImage`, so it needs no Mesh / Image API access.
 
@@ -313,3 +318,9 @@ Then `require` a spec from a script: it runs at once and returns how many checks
 ## License
 
 MIT, see `LICENSE`.
+
+RhoTeX is an independent project.
+It isn't affiliated with or endorsed by Roblox Corporation or the LaTeX Project.
+
+The rho in the logo comes from a KaTeX font, used under the MIT License.
+The name is drawn from STIX Two Text, under the SIL Open Font License.
