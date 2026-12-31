@@ -101,6 +101,18 @@ function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
 
 Tokenizes and parses `tex` into an `AstNode` tree plus a list of human-readable error strings with 1-based byte positions.
 
+```luau
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MathParser = require(ReplicatedStorage.RhoTeX.MathParser)
+
+local function checkSyntax(tex: string): (boolean, { string })
+	local result = MathParser.parse(tex, { maxDepth = 12, maxTokens = 256 })
+	return #result.errors == 0, result.errors
+end
+```
+
+See [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau) for a full AST validator (flagging errors, unknown commands, and Phase 2 nodes) and an offline `MathLayout.layout` size estimator.
+
 ---
 
 ## `MathLayout` (`src/MathLayout.luau`)

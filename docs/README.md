@@ -5,6 +5,7 @@ Documentation for RhoTeX, a strict-Luau LaTeX math renderer built with standard 
 ## Guides
 
 - [Getting started](getting-started.md) — Installation, first formula, containers, client vs server behavior, scaling, and baseline alignment.
+- [Examples](examples.md) — Runnable `--!strict` scripts in [`examples/`](../examples/), cookbook recipes, and the interactive Roblox Studio showcase (`examples.project.json`).
 - [LaTeX support](latex-support.md) — Full command and symbol catalog, TeX spacing rules, Phase 2 construct status, fallback behavior, and `view.errors`.
 - [Configuration](configuration.md) — Every render option, `FontSpec` and Creator Store fonts, full-height digit alternatives to Merriweather, and custom text measurement.
 - [Custom renderers](custom-renderers.md) — Overriding box handlers with `RhoTeX.registerRenderer`, `box.payload` fields, the `\coin` example, and plugging in an `EditableImage` renderer.

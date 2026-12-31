@@ -123,7 +123,7 @@ local GREEK_AND_SYMBOLS: { [string]: { text: string, style: GlyphStyle } } = {
 	neq = { text = "≠", style = "normal" },
 	approx = { text = "≈", style = "normal" },
 	equiv = { text = "≡", style = "normal" },
-	sim = { text = "~", style = "normal" }, -- Roblox fonts have no U+223C
+	sim = { text = "~", style = "normal" }, -- Roblox finds no fallback for U+223C (only Guru ships it)
 	to = { text = "→", style = "normal" },
 	rightarrow = { text = "→", style = "normal" },
 	leftarrow = { text = "←", style = "normal" },

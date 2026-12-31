@@ -64,8 +64,36 @@ local function renderSpeedOfLight(container: Instance)
 end
 ```
 
-Note on `\sim`: Merriweather lacks U+223C (`∼`), so the parser maps `\sim` to ASCII `~`.
-Among Roblox's bundled fonts, Guru includes U+223C (relevant if Phase 2 introduces font-specific glyph mapping).
+Note on `\sim`: Roblox's automatic font fallback finds no glyph for U+223C (`∼`) and shows a crossed box, so the parser maps `\sim` to ASCII `~`.
+Among Roblox's bundled fonts, only Guru ships U+223C, and Roblox does not fall back to it automatically.
+
+### Creator Store fonts (`Font.fromId`) and custom scales
+
+To load a Creator Store font asset, pass `fontFace = Font.fromId(...)` inside `FontSpec` (keep `family = ""` to satisfy `--!strict`) and tune `fracScale` or `scriptScale` if your UI needs tighter vertical bounds:
+
+```luau
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RhoTeX = require(ReplicatedStorage.RhoTeX)
+
+local function renderCompactFormula(container: Instance, creatorFontAssetId: number)
+	local normalFace = Font.fromId(creatorFontAssetId, Enum.FontWeight.Regular, Enum.FontStyle.Normal)
+	local italicFace = Font.fromId(creatorFontAssetId, Enum.FontWeight.Regular, Enum.FontStyle.Italic)
+
+	return RhoTeX.render(container, [[D_{\mathrm{net}} = D_{\mathrm{raw}} \cdot \frac{100}{100 + A}]], {
+		fontSize = 30,
+		color = Color3.fromRGB(240, 244, 250),
+		fracScale = 0.72,
+		scriptScale = 0.62,
+		fonts = {
+			normal = { family = "", fontFace = normalFace },
+			italic = { family = "", fontFace = italicFace },
+			op = { family = "", fontFace = normalFace },
+		},
+	})
+end
+```
+
+See [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) for a live Studio comparison of Merriweather vs Source Sans Pro alongside custom fraction bars.
 
 ## Text measurement and caching
 

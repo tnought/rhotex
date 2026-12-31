@@ -75,6 +75,76 @@ end)
 RhoTeX.render(gui, [[5\coin + 3\coin = 8\coin]])
 ```
 
+See [`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) for a self-contained runnable version (no uploaded asset required) that also styles Phase 2 `\sqrt{...}` boxes via `box.payload.rawTex` and overrides dimensions for one call with `options.measureFallback`.
+
+## Example: styling `"Rule"` fraction bars and restoring defaults
+
+Because `RhoTeX.registerRenderer` updates a global handler table, wrap temporary overrides in `pcall` and reset with `RhoTeX.registerRenderer(kind, nil)` so other formulas keep the default appearance:
+
+```luau
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RhoTeX = require(ReplicatedStorage.RhoTeX)
+
+local function renderAccentFraction(container: Instance, tex: string, accent: Color3): RhoTeX.View
+	RhoTeX.registerRenderer("Rule", function()
+		local bar = Instance.new("Frame")
+		bar.BackgroundColor3 = accent
+		bar.BackgroundTransparency = 0
+		bar.BorderSizePixel = 0
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.5, 0)
+		corner.Parent = bar
+		return bar
+	end)
+
+	local ok, viewOrErr = pcall(function()
+		return RhoTeX.render(container, tex, { fontSize = 32, color = Color3.new(1, 1, 1) })
+	end)
+	RhoTeX.registerRenderer("Rule", nil)
+	if not ok then
+		error(viewOrErr, 0)
+	end
+	return viewOrErr
+end
+```
+
+## Example: outlined `"Text"` glyphs for 3D `BillboardGui` readability
+
+Use `MathLayout.resolveFontFace(box.payload.font)` when replacing `"Text"` so the rendered `Font` matches the font `MathLayout` measured, and keep `AutoLocalize = false`:
+
+```luau
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RhoTeX = require(ReplicatedStorage.RhoTeX)
+local MathLayout = require(ReplicatedStorage.RhoTeX.MathLayout)
+
+local function registerOutlinedText(strokeColor: Color3, thickness: number)
+	RhoTeX.registerRenderer("Text", function(box, context)
+		local label = Instance.new("TextLabel")
+		label.Text = box.payload.text
+		label.FontFace = MathLayout.resolveFontFace(box.payload.font)
+		label.TextSize = box.payload.fontSize
+		label.TextColor3 = context.color
+		label.BackgroundTransparency = 1
+		label.BorderSizePixel = 0
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		label.TextYAlignment = Enum.TextYAlignment.Top
+		label.RichText = false
+		label.AutoLocalize = false
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = strokeColor
+		stroke.Thickness = thickness
+		stroke.Parent = label
+		return label
+	end)
+end
+```
+
+Full runnable versions: [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) and [`examples/WorldChalkboard.luau`](../examples/WorldChalkboard.luau).
+
 ## Plugging in an `EditableImage` renderer (Option B seam)
 
 RhoTeX core stays on standard UI instances so experiences do not need **Enable Mesh / Image APIs** or `EditableImage` memory budgets.

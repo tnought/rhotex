@@ -40,7 +40,7 @@ Key hooks already reserved in the codebase:
 
 - **Dispatch point:** The bottom of `layoutNode` in `src/MathLayout.luau` currently turns `Sqrt`, `Delim`, `BigOp`, and `Matrix` into `Fallback` boxes. Phase 2 layout rules slot directly into `layoutNode` ahead of that fallback branch.
 - **Reserved `BoxKind` variants:** `MathLayout.BoxKind` already defines `"Path"` and `"SliceGlyph"` alongside `"Group" | "Text" | "Rule" | "Fallback"`, so new render handlers can be added to `MathRenderer` without breaking downstream type annotations.
-- **Missing Roblox glyphs:** Bundled Roblox fonts lack glyphs for `∼`, `⋃`, `⋂`, `⟨`, `⟩`, `⌊`, `⌋`, `⌈`, and `⌉`, so those require shape drawing. Phase 2 prefers `Path2D` first over 9-sliced `ImageLabel` assets so the package stays asset-upload-free whenever possible.
+- **Missing Roblox glyphs:** Roblox's automatic font fallback lacks glyphs for `∼`, `⋃`, `⋂`, `⟨`, `⟩`, `⌊`, `⌋`, `⌈`, and `⌉`, so those require shape drawing or explicit font selection (`∼` is bundled only in Guru, and `⟨ ⟩` only in Montserrat, Nunito, and Oswald, none of which Roblox falls back to automatically; the other six are in no bundled Studio font). Phase 2 prefers `Path2D` first over 9-sliced `ImageLabel` assets so the package stays asset-upload-free whenever possible.
 - **Open typography choice:** Merriweather's old-style digits (`3 4 5 7 9`) are still under review (options: keep Merriweather, mix `Guru` digits with Merriweather letters, or switch default fonts to Source Sans Pro).
 
 ## Toolchain and local testing
@@ -68,7 +68,7 @@ lune run scripts/test MathLayout
 
 The test runner (`scripts/test.luau`) discovers every `tests/*.spec.luau` file (`MathParser.spec.luau`, `MathLayout.spec.luau`, `MathRenderer.spec.luau`), loads each spec in an isolated module graph with Roblox's `@self/` / `./` / `../` require rules and Lune's Roblox datatype globals, and exits non-zero on any failure.
 
-### Running tests in Roblox Studio
+### Running tests and examples in Roblox Studio
 
 Real client font measurement and UI rendering must still be verified in Studio:
 
@@ -76,16 +76,22 @@ Real client font measurement and UI rendering must still be verified in Studio:
 2. Open `rhotex-tests.rbxl` in Roblox Studio.
 3. `require` any `*.spec` ModuleScript from a script or the Command Bar; it runs immediately and returns `{ passed = ..., failed = ... }`.
 
+To run every runnable example interactively in Studio (including the 3D `SurfaceGui` chalkboard and `BillboardGui` overhead tag), build `examples.project.json`:
+
+```sh
+rojo build examples.project.json --output rhotex-examples.rbxlx
+```
+
 ## CI checks
 
 Every push to `main` and pull request runs `.github/workflows/ci.yml`:
 
-1. **Format:** `stylua --check src tests scripts`
-2. **Lint:** `selene src tests`
-3. **Strict types (new solver):** `luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=true src tests`
-4. **Strict types (old solver):** `luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=false src tests`
+1. **Format:** `stylua --check src tests scripts examples`
+2. **Lint:** `selene src tests examples`
+3. **Strict types (new solver):** `luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=true src tests examples`
+4. **Strict types (old solver):** `luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=false src tests examples`
 5. **Unit tests:** `lune run scripts/test`
-6. **Rojo builds:** `rojo build default.project.json --output build/rhotex.rbxl` and `rojo build test.project.json --output build/rhotex-tests.rbxl`
+6. **Rojo builds:** `rojo build default.project.json --output build/rhotex.rbxl`, `rojo build test.project.json --output build/rhotex-tests.rbxl`, and `rojo build examples.project.json --output build/rhotex-examples.rbxl`
 
 ## Contributing guidelines
 

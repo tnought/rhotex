@@ -29,7 +29,7 @@ rojo build default.project.json --output rhotex.rbxlx
 4. Copy `RhoTeX` from `ReplicatedStorage` into your place's `ReplicatedStorage`.
 
 `default.project.json` packages only `src` as `ReplicatedStorage.RhoTeX`.
-To run the test suite inside Studio, use `test.project.json` instead (see [Architecture and contributing](architecture-and-contributing.md#running-tests-in-roblox-studio)).
+To run the test suite inside Studio, use `test.project.json` instead (see [Architecture and contributing](architecture-and-contributing.md#running-tests-and-examples-in-roblox-studio)).
 
 ## Draw your first formula
 
@@ -68,7 +68,34 @@ A `ScreenGui` created from a script defaults to `ZIndexBehavior = Enum.ZIndexBeh
 Under `Global`, any ancestor container with a higher `ZIndex` paints over the formula's child labels.
 Setting `gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling` avoids that layering issue.
 
-## Return value (`View`)
+### Mounting on a `SurfaceGui`
+
+```luau
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RhoTeX = require(ReplicatedStorage.RhoTeX)
+
+local function mountChalkboardFormula(boardPart: BasePart, tex: string): RhoTeX.View
+	local surface = Instance.new("SurfaceGui")
+	surface.Face = Enum.NormalId.Front
+	surface.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	surface.PixelsPerStud = 64
+	surface.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	surface.Parent = boardPart
+
+	local view = RhoTeX.render(surface, tex, {
+		fontSize = 44,
+		color = Color3.fromRGB(242, 246, 238),
+	})
+	view.root.AnchorPoint = Vector2.new(0.5, 0.5)
+	view.root.Position = UDim2.fromScale(0.5, 0.5)
+	return view
+end
+```
+
+See [`examples/WorldChalkboard.luau`](../examples/WorldChalkboard.luau) for a complete `SurfaceGui` chalkboard and `BillboardGui` overhead tag demo.
+
+## Return value (`View`) and updating formulas
 
 `RhoTeX.render` returns a `View` table:
 
@@ -79,6 +106,32 @@ Setting `gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling` avoids that layering 
 | `view.errors` | `{ string }` | Parser errors with byte positions. Empty when the input parsed cleanly. |
 | `view:unmount()` | `(self: View) -> ()` | Calls `view.root:Destroy()`. Safe to call more than once. |
 
+When updating a formula inside an existing `Frame`, call `view:unmount()` on the previous view before rendering the replacement, and check `#view.errors` if the input can be malformed:
+
+```luau
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RhoTeX = require(ReplicatedStorage.RhoTeX)
+
+local function makeUpdater(stage: Frame, warningLabel: TextLabel)
+	local currentView: RhoTeX.View? = nil
+
+	return function(tex: string): RhoTeX.View
+		if currentView then
+			currentView:unmount()
+		end
+		local view = RhoTeX.render(stage, tex, { fontSize = 32, color = Color3.new(1, 1, 1) })
+		view.root.AnchorPoint = Vector2.new(0.5, 0.5)
+		view.root.Position = UDim2.fromScale(0.5, 0.5)
+		warningLabel.Text = table.concat(view.errors, " | ")
+		currentView = view
+		return view
+	end
+end
+```
+
+See [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau) for an interactive editor with `UIScale` overflow fitting.
+
 ## Baseline alignment and scaling
 
 ### Aligning with surrounding text
@@ -86,7 +139,25 @@ Setting `gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling` avoids that layering 
 The root box splits its total pixel height (`view.box.ascent + view.box.descent`) across the math baseline:
 
 - The baseline sits `view.box.ascent` pixels below the top edge of `view.root`.
-- To align a formula inline with a `TextLabel` whose baseline is at `labelBaselineY`, position `view.root` at `Y = labelBaselineY - view.box.ascent`.
+- To align a formula inline with a `TextLabel` whose baseline is at `labelBaselineY`, position `view.root` at `Y = labelBaselineY - view.box.ascent`:
+
+```luau
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RhoTeX = require(ReplicatedStorage.RhoTeX)
+
+local function alignNextToLabel(row: Frame, label: TextLabel, labelBaselineY: number, tex: string): RhoTeX.View
+	local view = RhoTeX.render(row, tex, {
+		fontSize = label.TextSize,
+		color = label.TextColor3,
+	})
+	local xOffset = label.Position.X.Offset + label.Size.X.Offset + 6
+	view.root.Position = UDim2.fromOffset(xOffset, labelBaselineY - view.box.ascent)
+	return view
+end
+```
+
+See [`examples/InlineBaseline.luau`](../examples/InlineBaseline.luau) for a complete `TextService` measurement helper and toggleable baseline guide.
 
 ### Responsive scaling
 
@@ -106,4 +177,4 @@ scale.Parent = view.root
 - **Server scripts:** `RhoTeX.render` also runs in server scripts. If `TextService:GetTextBoundsAsync()` cannot measure text on the server, the default measurer falls back to estimated glyph widths (`math.ceil(utf8Len * fontSize * 55 / 100)` pixels wide by `fontSize` pixels tall) without caching the failed estimate.
 - **AutoLocalize:** Built-in text labels set `AutoLocalize = false` so Roblox does not collect single math symbols into the experience's localization table.
 
-Next: see [LaTeX support](latex-support.md) for the full list of supported commands, or [Configuration](configuration.md) to customize fonts and layout ratios.
+Next: browse the runnable [Examples](examples.md), check [LaTeX support](latex-support.md) for the full list of supported commands, or read [Configuration](configuration.md) to customize fonts and layout ratios.

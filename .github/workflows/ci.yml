@@ -19,19 +19,19 @@ jobs:
       - uses: CompeyDev/setup-rokit@v0.2.1
 
       - name: Format
-        run: stylua --check src tests scripts
+        run: stylua --check src tests scripts examples
 
       - name: Lint
-        run: selene src tests
+        run: selene src tests examples
 
       - name: Download Roblox type definitions
         run: curl -sSfL -o globalTypes.d.luau https://luau-lsp.pages.dev/type-definitions/globalTypes.None.d.luau
 
       - name: Strict types (new solver)
-        run: luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=true src tests
+        run: luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=true src tests examples
 
       - name: Strict types (old solver)
-        run: luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=false src tests
+        run: luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=false src tests examples
 
       - name: Tests
         run: lune run scripts/test
@@ -41,3 +41,4 @@ jobs:
           mkdir -p build
           rojo build default.project.json --output build/rhotex.rbxl
           rojo build test.project.json --output build/rhotex-tests.rbxl
+          rojo build examples.project.json --output build/rhotex-examples.rbxl

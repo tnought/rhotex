@@ -25,7 +25,8 @@ Phase 1 constructs are laid out and drawn natively; Phase 2 constructs are alrea
 | Arrows | `\to` / `\rightarrow` (`→`), `\leftarrow` (`←`), `\Rightarrow` (`⇒`), `\Leftarrow` (`⇐`), `\Leftrightarrow` (`⇔`) |
 | Miscellaneous | `\infty` (`∞`), `\partial` (`∂`), `\nabla` (`∇`), `\forall` (`∀`), `\exists` (`∃`), `\emptyset` (`∅`), `\dots` / `\ldots` (`…`), `\cdots` (`⋯`), `\degree` (`°`) |
 
-`\sim` currently maps to ASCII `~` because the default font (Merriweather) lacks U+223C (`∼`); Guru, which Roblox also bundles, includes U+223C.
+`\sim` currently maps to ASCII `~` because Roblox's automatic font fallback finds no glyph for U+223C (`∼`) and renders a crossed box.
+Roblox bundles U+223C only in Guru and does not fall back to Guru automatically.
 
 ### Upright functions, text, spaces, and escaped literals
 
@@ -47,9 +48,34 @@ RhoTeX classifies atoms into TeX's eight spacing classes (`ord`, `op`, `bin`, `r
 
 Standard LaTeX parsing rules that often surprise newcomers:
 
-- **Unbraced arguments take one digit or token:** `x^10` parses as `x^{1}0`, and `\frac12` parses as `\frac{1}{2}`. Use braces for multi-character arguments (`x^{10}`).
-- **Whitespace and `~`:** Typed spaces, tabs, and newlines are ignored in math mode, and `~` is a space rather than a tilde. Use `~` or `\,` for spaces and `\sim` for a tilde.
-- **Commas:** `,` is punctuation and adds a small following gap. Wrap it in braces to suppress the gap inside numbers: `1{,}000`.
+| Intent | Pitfall | Write instead | Why |
+| --- | --- | --- | --- |
+| Multi-digit exponent | `x^10` | `x^{10}` | Unbraced arguments take one token (`x^10` parses as `x^{1}0`; `\frac12` parses as `\frac{1}{2}`). |
+| Thousands separator | `1,000` | `1{,}000` | `,` is punctuation and adds a small trailing gap unless wrapped in braces. |
+| Prescript before a symbol | `^{14}\mathrm{C}` | `{}^{14}\mathrm{C}` | A bare leading `^` still draws, but appends `Unexpected token '^'` to `view.errors`. |
+| Tilde vs space | `a ~ b` | `a \sim b` | Typed spaces are ignored in math mode and `~` emits a space; use `\sim` for a tilde relation. |
+
+## Formula showcase
+
+These are the exact Phase 1 LaTeX strings behind the six formulas in `docs/example.png` (runnable in [`examples/FormulaGallery.luau`](../examples/FormulaGallery.luau)):
+
+| Formula | LaTeX source |
+| --- | --- |
+| Universal gravitation | `F = G\frac{m_1 m_2}{r^2}` |
+| Definition of the derivative | `f'(x) = \lim_{h \to 0}\frac{f(x + h) - f(x)}{h}` |
+| Pythagorean identity | `\sin^2\theta + \cos^2\theta = 1` |
+| Golden ratio continued fraction | `\phi = 1 + \frac{1}{1 + \frac{1}{1 + \cdots}}` |
+| Geometric sequence | `a_n = a_1 r^{n-1}` |
+| Set inclusion | `A \cap B \subseteq A \cup B` |
+
+Game-UI examples using upright labels (`\mathrm`), units, and `\text`:
+
+| Use case | LaTeX source |
+| --- | --- |
+| XP progression curve | `\mathrm{XP}_n = 100 \cdot n^{1.5}` |
+| Armor damage reduction | `D_{\mathrm{net}} = D_{\mathrm{raw}} \cdot \frac{100}{100 + A}` |
+| Piecewise bonus condition | `B(k) = \frac{k}{k + 10}\quad \text{if } k > 0` |
+| Velocity with SI units | `v = \frac{\Delta x}{\Delta t}\;\mathrm{m/s}` |
 
 ## Phase 2 constructs (parsed; layout in progress)
 

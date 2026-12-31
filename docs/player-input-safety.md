@@ -88,6 +88,74 @@ end)
 
 Note: in Roblox Studio, `TextService:FilterStringAsync()` returns the input string unchanged; test real filtering behavior in a published experience.
 
+## Reference client script
+
+Pair the server `Script` above with a `LocalScript` that previews the author's own typing locally, mirrors the 60-second cooldown in the button label, and replaces the shared board cleanly via `view:unmount()` when `ShowFormula` fires:
+
+```luau
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RhoTeX = require(ReplicatedStorage.RhoTeX)
+
+local COOLDOWN_SECONDS = 60
+local MAX_LENGTH = 200
+
+local submitFormula = ReplicatedStorage:WaitForChild("SubmitFormula") :: RemoteEvent
+local showFormula = ReplicatedStorage:WaitForChild("ShowFormula") :: RemoteEvent
+
+local function bindFormulaBoard(
+	input: TextBox,
+	submitButton: TextButton,
+	previewStage: Frame,
+	boardStage: Frame,
+	statusLabel: TextLabel
+)
+	local previewView: RhoTeX.View? = nil
+	local boardView: RhoTeX.View? = nil
+	local lastSentAt: number? = nil
+
+	local function mountCentered(stage: Frame, tex: string, previous: RhoTeX.View?): RhoTeX.View
+		if previous then
+			previous:unmount()
+		end
+		local view = RhoTeX.render(stage, tex, { fontSize = 30, color = Color3.new(1, 1, 1) })
+		view.root.AnchorPoint = Vector2.new(0.5, 0.5)
+		view.root.Position = UDim2.fromScale(0.5, 0.5)
+		return view
+	end
+
+	input:GetPropertyChangedSignal("Text"):Connect(function()
+		previewView = mountCentered(previewStage, input.Text, previewView)
+		statusLabel.Text = if previewView and #previewView.errors > 0
+			then previewView.errors[1]
+			else "Local preview only until submitted."
+	end)
+
+	submitButton.Activated:Connect(function()
+		local tex = input.Text
+		local now = os.clock()
+		if #tex == 0 or #tex > MAX_LENGTH or not string.find(tex, "%S") then
+			return
+		end
+		if lastSentAt and now - lastSentAt < COOLDOWN_SECONDS then
+			return
+		end
+		lastSentAt = now
+		submitFormula:FireServer(tex)
+		statusLabel.Text = "Submitted for server filtering..."
+	end)
+
+	showFormula.OnClientEvent:Connect(function(tex: unknown)
+		if type(tex) == "string" then
+			boardView = mountCentered(boardStage, tex, boardView)
+			statusLabel.Text = "Board updated."
+		end
+	end)
+end
+```
+
+Runnable client and server modules (wired into `examples.project.json`): [`examples/PlayerFormulaBoardServer.luau`](../examples/PlayerFormulaBoardServer.luau) and [`examples/PlayerFormulaBoardClient.luau`](../examples/PlayerFormulaBoardClient.luau).
+
 ## Primary Roblox references
 
 - [Text filtering](https://create.roblox.com/docs/ui/text-filtering)

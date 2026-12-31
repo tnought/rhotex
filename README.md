@@ -80,6 +80,7 @@ Set `ZIndexBehavior = Enum.ZIndexBehavior.Sibling` on script-created `ScreenGui`
 | Guide | What it covers |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Installation, containers, client vs server rendering, scaling, and baseline alignment |
+| [Examples](docs/examples.md) | Runnable `--!strict` scripts in [`examples/`](examples/), practical UI recipes, and the Studio showcase place (`examples.project.json`) |
 | [LaTeX support](docs/latex-support.md) | Every supported command, TeX spacing rules, Phase 2 placeholders, fallbacks, and broken input |
 | [Configuration](docs/configuration.md) | All 12 render options, `FontSpec` and `Font.fromId`, digit fonts, and custom text measurement |
 | [Custom renderers](docs/custom-renderers.md) | `RhoTeX.registerRenderer`, `Box` payloads, the `\coin` example, and `EditableImage` integration |
@@ -101,8 +102,8 @@ lune run scripts/test
 ```
 
 Pass part of a spec filename to filter tests (for example, `lune run scripts/test MathLayout`).
-CI checks formatting (`stylua`), linting (`selene`), strict types (`luau-lsp` under both type solvers), unit tests (`lune`), and Rojo builds.
-See [Architecture and contributing](docs/architecture-and-contributing.md) for Studio test instructions (`test.project.json`).
+CI checks formatting (`stylua`), linting (`selene`), strict types (`luau-lsp` under both type solvers), unit tests (`lune`), and Rojo builds (`default`, `test`, and `examples`).
+Build `examples.project.json` (`rojo build examples.project.json --output rhotex-examples.rbxlx`) to try every example interactively in Roblox Studio, or see [Architecture and contributing](docs/architecture-and-contributing.md) for Studio tests (`test.project.json`).
 
 ## License
 

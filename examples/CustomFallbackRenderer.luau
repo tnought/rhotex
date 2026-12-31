@@ -1,0 +1,208 @@
+--!strict
+-- Custom "Fallback" rendering and measurement:
+-- 1. Replaces a custom command (\coin) with a drawn badge (swap for ImageLabel + rbxassetid:// in production).
+-- 2. Styles Phase 2 placeholders (\sqrt{...}) using `box.payload.rawTex` until built-in layout lands.
+-- 3. Demonstrates per-call `options.measureFallback` overriding the registered measurer.
+-- 4. Restores the built-in handler via `RhoTeX.registerRenderer("Fallback", nil)`.
+
+local MathLayout = require("../src/MathLayout")
+local RhoTeX = require("../src")
+
+local CustomFallbackRenderer = {}
+
+local function renderFallbackBadge(box: RhoTeX.Box, context: RhoTeX.RenderContext): GuiObject?
+	local rawTex = box.payload.rawTex
+	if type(rawTex) ~= "string" then
+		return nil
+	end
+
+	-- Custom game icon command: replace this Frame with an ImageLabel + "rbxassetid://..." when you have an asset.
+	if rawTex == "\\coin" then
+		local coin = Instance.new("Frame")
+		coin.BackgroundColor3 = Color3.fromRGB(245, 196, 48)
+		coin.BorderSizePixel = 0
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.5, 0)
+		corner.Parent = coin
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.fromRGB(168, 114, 12)
+		stroke.Thickness = 2
+		stroke.Parent = coin
+
+		local emblem = Instance.new("TextLabel")
+		emblem.Size = UDim2.fromScale(1, 1)
+		emblem.BackgroundTransparency = 1
+		emblem.FontFace = Font.fromEnum(Enum.Font.SourceSansBold)
+		emblem.TextSize = math.max(10, math.round(box.payload.fontSize * 0.65))
+		emblem.TextColor3 = Color3.fromRGB(122, 76, 8)
+		emblem.Text = "C"
+		emblem.AutoLocalize = false
+		emblem.Parent = coin
+
+		return coin
+	end
+
+	-- Phase 2 construct styled from its preserved rawTex slice.
+	if string.sub(rawTex, 1, 5) == "\\sqrt" then
+		local pill = Instance.new("TextLabel")
+		pill.BackgroundColor3 = Color3.fromRGB(48, 56, 76)
+		pill.BackgroundTransparency = 0
+		pill.BorderSizePixel = 0
+		pill.FontFace = Font.fromEnum(Enum.Font.RobotoMono)
+		pill.TextSize = math.max(10, math.round(box.payload.fontSize * 0.72))
+		pill.TextColor3 = context.color
+		pill.Text = rawTex
+		pill.TextXAlignment = Enum.TextXAlignment.Center
+		pill.TextYAlignment = Enum.TextYAlignment.Center
+		pill.RichText = false
+		pill.AutoLocalize = false
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 6)
+		corner.Parent = pill
+
+		return pill
+	end
+
+	-- Return nil so all other Fallback boxes keep the built-in monospace renderer.
+	return nil
+end
+
+local function measureFallbackBadge(rawTex: string, fontSize: number): MathLayout.FallbackMetrics?
+	if rawTex == "\\coin" then
+		local size = math.round(fontSize * 0.9)
+		return {
+			width = size,
+			ascent = math.round(size * 0.8),
+			descent = size - math.round(size * 0.8),
+		}
+	end
+
+	if string.sub(rawTex, 1, 5) == "\\sqrt" then
+		local width = math.ceil(#rawTex * fontSize * 0.48) + 16
+		return {
+			width = width,
+			ascent = math.round(fontSize * 0.82),
+			descent = math.round(fontSize * 0.24),
+		}
+	end
+
+	return nil
+end
+
+function CustomFallbackRenderer.register()
+	RhoTeX.registerRenderer("Fallback", renderFallbackBadge, measureFallbackBadge)
+end
+
+function CustomFallbackRenderer.unregister()
+	RhoTeX.registerRenderer("Fallback", nil)
+end
+
+function CustomFallbackRenderer.mount(container: Instance): () -> ()
+	local root = Instance.new("Frame")
+	root.Name = "CustomFallbackExample"
+	root.Size = UDim2.fromScale(1, 1)
+	root.BackgroundColor3 = Color3.fromRGB(20, 23, 30)
+	root.BorderSizePixel = 0
+	root.Parent = container
+
+	local padding = Instance.new("UIPadding")
+	padding.PaddingTop = UDim.new(0, 20)
+	padding.PaddingLeft = UDim.new(0, 20)
+	padding.PaddingRight = UDim.new(0, 20)
+	padding.Parent = root
+
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 14)
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = root
+
+	local views: { RhoTeX.View } = {}
+	local ink = Color3.fromRGB(240, 244, 252)
+
+	local function addCard(order: number, title: string, renderFn: (stage: Frame) -> RhoTeX.View)
+		local card = Instance.new("Frame")
+		card.LayoutOrder = order
+		card.Size = UDim2.new(1, 0, 0, 110)
+		card.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
+		card.BorderSizePixel = 0
+		card.Parent = root
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = card
+
+		local heading = Instance.new("TextLabel")
+		heading.Text = title
+		heading.FontFace = Font.fromEnum(Enum.Font.SourceSansSemibold)
+		heading.TextSize = 14
+		heading.TextColor3 = Color3.fromRGB(168, 178, 198)
+		heading.BackgroundTransparency = 1
+		heading.TextXAlignment = Enum.TextXAlignment.Left
+		heading.Position = UDim2.fromOffset(14, 10)
+		heading.Size = UDim2.new(1, -28, 0, 18)
+		heading.AutoLocalize = false
+		heading.Parent = card
+
+		local stage = Instance.new("Frame")
+		stage.BackgroundTransparency = 1
+		stage.Position = UDim2.fromOffset(14, 34)
+		stage.Size = UDim2.new(1, -28, 1, -42)
+		stage.Parent = card
+
+		local view = renderFn(stage)
+		view.root.AnchorPoint = Vector2.new(0, 0.5)
+		view.root.Position = UDim2.fromScale(0, 0.5)
+		table.insert(views, view)
+	end
+
+	CustomFallbackRenderer.register()
+	local ok, err = pcall(function()
+		addCard(1, "Custom command \\coin with registered Fallback handler + measure", function(stage)
+			return RhoTeX.render(stage, [[5\,\coin + 3\,\coin = 8\,\coin]], {
+				fontSize = 32,
+				color = ink,
+			})
+		end)
+
+		addCard(2, "Phase 2 node styled from box.payload.rawTex (\\sqrt{a^2 + b^2})", function(stage)
+			return RhoTeX.render(stage, [[c = \sqrt{a^2 + b^2}]], {
+				fontSize = 32,
+				color = ink,
+			})
+		end)
+
+		addCard(3, "Per-call options.measureFallback overriding registered coin width", function(stage)
+			return RhoTeX.render(stage, [[1\,\coin = 100\;\mathrm{pts}]], {
+				fontSize = 32,
+				color = ink,
+				measureFallback = function(rawTex: string, fontSize: number): MathLayout.FallbackMetrics?
+					if rawTex ~= "\\coin" then
+						return nil
+					end
+					-- Draw a wider medallion for this single call only.
+					return {
+						width = math.round(fontSize * 1.35),
+						ascent = math.round(fontSize * 0.8),
+						descent = math.round(fontSize * 0.2),
+					}
+				end,
+			})
+		end)
+	end)
+	CustomFallbackRenderer.unregister()
+	if not ok then
+		error(err, 0)
+	end
+
+	return function()
+		for _, view in ipairs(views) do
+			view:unmount()
+		end
+		root:Destroy()
+	end
+end
+
+return CustomFallbackRenderer

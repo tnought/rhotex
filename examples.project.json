@@ -1,0 +1,61 @@
+{
+  "name": "rhotex-examples",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Size": [128, 2, 128],
+          "Position": [0, -1, 0],
+          "Color": [0.38, 0.4, 0.44]
+        }
+      },
+      "SpawnLocation": {
+        "$className": "SpawnLocation",
+        "$properties": {
+          "Anchored": true,
+          "Size": [6, 1, 6],
+          "Position": [0, 0.5, 6]
+        }
+      }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "RhoTeXExamples": {
+        "$className": "Folder",
+        "src": {
+          "$path": "src"
+        },
+        "examples": {
+          "$className": "Folder",
+          "FormulaGallery": { "$path": "examples/FormulaGallery.luau" },
+          "ReactiveFormulaCard": { "$path": "examples/ReactiveFormulaCard.luau" },
+          "InlineBaseline": { "$path": "examples/InlineBaseline.luau" },
+          "TypographyAndRules": { "$path": "examples/TypographyAndRules.luau" },
+          "CustomFallbackRenderer": { "$path": "examples/CustomFallbackRenderer.luau" },
+          "WorldChalkboard": { "$path": "examples/WorldChalkboard.luau" },
+          "PlayerFormulaBoardServer": { "$path": "examples/PlayerFormulaBoardServer.luau" },
+          "PlayerFormulaBoardClient": { "$path": "examples/PlayerFormulaBoardClient.luau" },
+          "HeadlessValidation": { "$path": "examples/HeadlessValidation.luau" },
+          "StudioShowcase": { "$path": "examples/StudioShowcase.luau" }
+        }
+      },
+      "SubmitFormula": { "$className": "RemoteEvent" },
+      "ShowFormula": { "$className": "RemoteEvent" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "FormulaBoard": { "$path": "examples/studio/FormulaBoard.server.luau" }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "Showcase": { "$path": "examples/studio/Showcase.client.luau" }
+      }
+    }
+  }
+}
