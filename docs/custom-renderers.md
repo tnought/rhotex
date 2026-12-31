@@ -1,0 +1,82 @@
+# Custom renderers
+
+`RhoTeX.registerRenderer(kind, handler, measure)` lets you replace how RhoTeX draws any kind of layout box without modifying the parser or layout engine.
+
+## Registering a handler
+
+```luau
+RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure: MeasureFallbackFn?)
+```
+
+### Rules and lifecycle
+
+- **Built-in box kinds:** `"Text"`, `"Rule"` (fraction bars), `"Group"`, and `"Fallback"` (placeholders and unsupported TeX).
+- **Phase 2 reserved kinds:** `MathLayout.BoxKind` also reserves `"Path"` and `"SliceGlyph"` for Phase 2 constructs. Neither has a built-in handler yet; registering a handler for them enables custom drawing as soon as layout emits those boxes.
+- **One active handler per kind:** Registering a new handler replaces the previous one globally for all future `RhoTeX.render` calls.
+- **Yield-safe snapshotting:** `RhoTeX.render` snapshots the active handlers before layout begins, so registering a handler while another render is yielding on font loading only affects later `render` calls.
+- **Handler contract:** `handler(box, context)` receives the laid-out `Box` and `context` (`{ color: Color3, renderBox: (box: Box) -> GuiObject }`), and returns a `GuiObject` or `nil`.
+  - RhoTeX overwrites `Position = UDim2.fromOffset(box.x, box.y)` and `Size = UDim2.fromOffset(box.width, box.ascent + box.descent)` on the returned `GuiObject`.
+  - Returning `nil` falls back to the built-in handler for that kind (if one exists).
+  - Returning anything other than a `GuiObject` (or `nil` for a kind without a built-in handler) throws an error.
+- **`measure` is `Fallback`-only:** Passing a `measure` function for any kind other than `"Fallback"` throws `"Only Fallback accepts a measure function"`.
+  - `measure(rawTex, fontSize)` returns `{ width: number, ascent: number, descent: number }` (named fields, not a positional list) in pixels, or `nil` to keep the built-in monospace measurement.
+  - Registering a new `"Fallback"` handler without a `measure` argument clears any previously registered `"Fallback"` measurer.
+  - Passing `options.measureFallback` to `RhoTeX.render` overrides the registered measurer for that single call.
+- **Restoring defaults:** Call `RhoTeX.registerRenderer(kind, nil)` to restore the built-in handler (and clear the registered `"Fallback"` measurer when `kind == "Fallback"`).
+
+## Box and payload contract
+
+Every `Box` has `kind`, `x`, `y`, `width`, `ascent`, `descent`, `payload`, and optional `children`:
+
+| `box.kind` | `box.payload` fields | `box.children` |
+| --- | --- | --- |
+| `"Text"` | `text: string`, `style: GlyphStyle`, `font: FontSpec`, `fontSize: number` | `nil` |
+| `"Rule"` | `thickness: number` | `nil` |
+| `"Group"` | `ruleY: number` on fraction groups; empty table `{}` otherwise | `{ Box }` |
+| `"Fallback"` | `text: string`, `rawTex: string`, `reason: string`, `font: FontSpec`, `fontSize: number` | `nil` |
+| `"Path"` (reserved, Phase 2) | Not emitted by Phase 1 layout | — |
+| `"SliceGlyph"` (reserved, Phase 2) | Not emitted by Phase 1 layout | — |
+
+For Phase 2 constructs (`\sqrt`, `\left...\right`, big operators, matrices), `box.payload.text` is currently the bracketed placeholder (for example `"[Sqrt]"`), while `box.payload.rawTex` holds the full original TeX slice (for example `"\sqrt{x^2 + 1}"`) and `box.payload.reason` is `"Layout not yet implemented: <NodeKind>"`.
+
+To resolve `box.payload.font` into a Roblox `Font` matching what `MathLayout` measured, call `MathLayout.resolveFontFace(box.payload.font)` from `ReplicatedStorage.RhoTeX.MathLayout`.
+
+## Example: drawing `\coin` as an image
+
+```luau
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RhoTeX = require(ReplicatedStorage.RhoTeX)
+
+local gui = Instance.new("ScreenGui")
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+RhoTeX.registerRenderer("Fallback", function(box)
+	if box.payload.rawTex ~= "\\coin" then
+		return nil
+	end
+	local image = Instance.new("ImageLabel")
+	image.BackgroundTransparency = 1
+	image.Image = "rbxassetid://YOUR_IMAGE_ID"
+	return image
+end, function(rawTex, fontSize)
+	if rawTex ~= "\\coin" then
+		return nil
+	end
+	return {
+		width = fontSize,
+		ascent = math.round(fontSize * 0.8),
+		descent = math.round(fontSize * 0.2),
+	}
+end)
+
+RhoTeX.render(gui, [[5\coin + 3\coin = 8\coin]])
+```
+
+## Plugging in an `EditableImage` renderer (Option B seam)
+
+RhoTeX core stays on standard UI instances so experiences do not need **Enable Mesh / Image APIs** or `EditableImage` memory budgets.
+If your experience needs custom bitmap or vector rasterization for unsupported environments (such as diagrams or custom notation), register a `"Fallback"` handler that draws into an `ImageLabel` backed by an `EditableImage` or pre-uploaded Creator Store asset and supplies matching metrics through `measure`.
+Remember that player-supplied content drawn through a custom `Fallback` renderer must also be filtered before display (see [Player input safety](player-input-safety.md)).

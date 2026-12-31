@@ -1,0 +1,196 @@
+# API reference
+
+All modules use `--!strict` Luau and are checked under both Luau type solvers.
+Most callers only need the top-level `RhoTeX` module (`src/init.luau`); the lower-level modules (`MathParser`, `MathLayout`, `MathRenderer`) are available as children of `ReplicatedStorage.RhoTeX`.
+
+## `RhoTeX` (`src/init.luau`)
+
+### Exported types
+
+```luau
+export type Box = MathLayout.Box
+export type MeasureFallbackFn = MathLayout.MeasureFallbackFn
+export type RenderContext = MathRenderer.RenderContext
+export type RenderHandler = MathRenderer.RenderHandler
+
+export type RenderOptions = MathLayout.LayoutOptions & MathParser.ParseOptions & {
+	color: Color3?, -- black if omitted
+}
+
+export type View = {
+	root: GuiObject,
+	box: Box,
+	errors: { string },
+	unmount: (self: View) -> (),
+}
+```
+
+### `RhoTeX.render`
+
+```luau
+function RhoTeX.render(container: Instance, tex: string, options: RenderOptions?): View
+```
+
+Parses `tex`, lays out the AST, renders the box tree into Roblox `GuiObject` instances, parents the root `GuiObject` to `container`, and returns a `View`.
+
+- Never throws on malformed LaTeX; issues are returned in `view.errors`.
+- May yield on the first call for an uncached font when using the default `TextService` measurer.
+- Snapshots `options.color` and active renderer handlers before layout begins.
+- Uses `options.measureFallback` if supplied; otherwise uses the measurer registered with `RhoTeX.registerRenderer("Fallback", ...)`, if any.
+
+### `RhoTeX.registerRenderer`
+
+```luau
+function RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure: MeasureFallbackFn?)
+```
+
+Replaces the global renderer handler for `kind` across all subsequent `RhoTeX.render` calls.
+
+- Pass `handler = nil` to restore the built-in handler (and clear the registered `Fallback` measurer when `kind == "Fallback"`).
+- Only `kind == "Fallback"` accepts `measure`; passing `measure` for any other kind raises `"Only Fallback accepts a measure function"`.
+- Registering a new `"Fallback"` handler with `measure == nil` clears any previously registered `"Fallback"` measurer.
+
+---
+
+## `MathParser` (`src/MathParser.luau`)
+
+Pure Luau module with zero Roblox `Instance` or `game` dependencies.
+
+### Exported types
+
+```luau
+export type GlyphStyle = "normal" | "italic" | "op"
+
+export type RowNode = { kind: "Row", children: { AstNode } }
+export type GlyphNode = { kind: "Glyph", text: string, style: GlyphStyle }
+export type FracNode = { kind: "Frac", num: AstNode, den: AstNode }
+export type SqrtNode = { kind: "Sqrt", index: AstNode?, body: AstNode, rawTex: string? }
+export type ScriptNode = { kind: "Script", base: AstNode, sup: AstNode?, sub: AstNode? }
+export type DelimNode = { kind: "Delim", left: string, right: string, body: AstNode, rawTex: string? }
+export type BigOpNode = { kind: "BigOp", symbol: string, lower: AstNode?, upper: AstNode?, rawTex: string? }
+export type MatrixNode = { kind: "Matrix", rows: { { AstNode } }, delim: string?, rawTex: string? }
+export type FallbackNode = { kind: "Fallback", rawTex: string, reason: string }
+
+export type AstNode =
+	| RowNode
+	| GlyphNode
+	| FracNode
+	| SqrtNode
+	| ScriptNode
+	| DelimNode
+	| BigOpNode
+	| MatrixNode
+	| FallbackNode
+
+export type ParseOptions = {
+	maxDepth: number?,  -- default 16
+	maxTokens: number?, -- default 512
+}
+
+export type ParseResult = {
+	ast: AstNode,
+	errors: { string },
+}
+```
+
+### `MathParser.parse`
+
+```luau
+function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
+```
+
+Tokenizes and parses `tex` into an `AstNode` tree plus a list of human-readable error strings with 1-based byte positions.
+
+---
+
+## `MathLayout` (`src/MathLayout.luau`)
+
+Turns an `AstNode` tree into a pixel-coordinate `Box` tree.
+
+### Exported types
+
+```luau
+export type BoxKind = "Group" | "Text" | "Rule" | "SliceGlyph" | "Path" | "Fallback"
+
+export type Box = {
+	kind: BoxKind,
+	x: number,
+	y: number,
+	width: number,
+	ascent: number,
+	descent: number,
+	payload: { [string]: any },
+	children: { Box }?,
+}
+
+export type TextMetrics = {
+	width: number,
+	height: number,
+}
+
+export type FontSpec = {
+	family: string,
+	weight: Enum.FontWeight?,
+	style: Enum.FontStyle?,
+	fontFace: Font?,
+}
+
+export type MeasureFn = (text: string, font: FontSpec, fontSize: number) -> TextMetrics
+export type RawMeasureFn = (text: string, font: Font, fontSize: number) -> TextMetrics?
+
+export type FallbackMetrics = {
+	width: number,
+	ascent: number,
+	descent: number,
+}
+
+export type MeasureFallbackFn = (rawTex: string, fontSize: number) -> FallbackMetrics?
+
+export type LayoutOptions = {
+	fontSize: number?,
+	minFontSize: number?,
+	fracScale: number?,
+	scriptScale: number?,
+	ascentRatio: number?,
+	mathAxisRatio: number?,
+	fonts: {
+		normal: FontSpec?,
+		italic: FontSpec?,
+		op: FontSpec?,
+		mono: FontSpec?,
+	}?,
+	measureText: MeasureFn?,
+	measureFallback: MeasureFallbackFn?,
+}
+```
+
+### Functions
+
+- `MathLayout.layout(ast: AstNode, options: LayoutOptions?): Box` — Computes coordinates (`x`, `y`, `width`, `ascent`, `descent`) for every box in the AST. Currently lays out `Glyph`, `Row`, `Frac`, `Script`, and `Fallback`, and routes `Sqrt`, `Delim`, `BigOp`, and `Matrix` through `layoutFallback` until Phase 2 layout lands.
+- `MathLayout.resolveFontFace(spec: FontSpec): Font` — Returns `spec.fontFace` when set, otherwise builds `Font.new(spec.family, spec.weight or Enum.FontWeight.Regular, spec.style or Enum.FontStyle.Normal)`.
+- `MathLayout.newCachedMeasure(measure: RawMeasureFn): (MeasureFn, () -> ())` — Wraps a `RawMeasureFn` with a `4096`-entry cache and returns `(cachedMeasure, clearCache)`. Failed (`nil`) measurements fall back to `{ width = math.ceil(utf8Len * fontSize * 55 / 100), height = fontSize }` without caching.
+- `MathLayout.clearCache(): ()` — Clears the built-in `TextService` measurement cache.
+
+---
+
+## `MathRenderer` (`src/MathRenderer.luau`)
+
+Converts a `Box` tree into Roblox `GuiObject` instances via a copy-on-write handler registry.
+
+### Exported types
+
+```luau
+export type RenderContext = {
+	color: Color3,
+	renderBox: (box: Box) -> GuiObject,
+}
+
+export type RenderHandler = (box: Box, context: RenderContext) -> GuiObject?
+export type RendererRegistry = { [string]: RenderHandler }
+```
+
+### Functions
+
+- `MathRenderer.register(kind: string, handler: RenderHandler?)` — Replaces the active handler for `kind` by cloning the registry table. Passing `nil` restores the built-in handler (if one exists for `kind`).
+- `MathRenderer.getHandlers(): RendererRegistry` — Returns the current immutable handler table snapshot.
+- `MathRenderer.render(box: Box, color: Color3, registry: RendererRegistry?): GuiObject` — Renders `box` (and recursively its `children` via `context.renderBox`) using `registry` or the current active handlers, sets `Position` and `Size` on every returned `GuiObject`, and returns the unparented root `GuiObject`.
