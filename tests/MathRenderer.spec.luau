@@ -313,8 +313,32 @@ local function checkHandlerError(kind: string, handler: RhoTeX.RenderHandler, fr
 	end)
 end
 
-runTest("an absent return names the failing kind and mounts nothing", function()
-	checkHandlerError("Fallback", function() end :: any, "Fallback")
+runTest("returning nil leaves a box to the built-in renderer and its text size", function()
+	withRegistration("Fallback", function()
+		RhoTeX.registerRenderer("Fallback", function(box: Box)
+			return if box.payload.rawTex == "\\mine" then image() else nil
+		end, function(tex: string)
+			return if tex == "\\mine" then metrics else nil
+		end)
+		local view = RhoTeX.render(Instance.new("Frame"), "\\mine" .. raw, options)
+		local boxes, objects = childrenOf(view.box), view.root:GetChildren()
+		assertEq(objects[1].ClassName, "ImageLabel", "handled box")
+		assertEq(boxes[1].width, metrics.width, "handled width")
+		checkLabel(boxes[2], objects[2] :: GuiObject)
+		checkTextSize(boxes[2])
+		checkPlacement(boxes[2], objects[2] :: GuiObject)
+	end)
+end)
+
+runTest("returning nil for a kind without a built-in renderer names the kind", function()
+	withRegistration("Diagram", function()
+		MathRenderer.register("Diagram", function()
+			return nil
+		end)
+		expectError(function()
+			MathRenderer.render(makeBox("Diagram"), color)
+		end, "Diagram")
+	end)
 end)
 
 runTest("a non-GuiObject instance is rejected before mounting", function()

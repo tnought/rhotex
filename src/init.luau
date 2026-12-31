@@ -46,7 +46,8 @@ function RhoTeX.render(container: Instance, tex: string, options: RenderOptions?
 end
 
 -- Changes how later calls to render draw one kind of box, in the whole game. A nil handler puts the built-in
--- one back. `measure` goes with a Fallback handler and gives the size of its drawing for a TeX string.
+-- one back. `measure` goes with a Fallback handler and gives the size of its drawing for a TeX string. Both can
+-- return nil for a formula they don't know, and it's then drawn as if they weren't there.
 function RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure: MeasureFallbackFn?)
 	if kind == "Fallback" then
 		fallbackMeasure = if handler then measure else nil

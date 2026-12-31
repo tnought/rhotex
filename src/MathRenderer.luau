@@ -12,7 +12,8 @@ export type RenderContext = {
 }
 
 -- Decides what an object looks like. Its position and size are set afterwards, from the box.
-export type RenderHandler = (box: Box, context: RenderContext) -> GuiObject
+-- Returning nil leaves the box to the built-in handler.
+export type RenderHandler = (box: Box, context: RenderContext) -> GuiObject?
 export type RendererRegistry = { [string]: RenderHandler }
 
 local function renderText(box: Box, context: RenderContext): GuiObject
@@ -77,6 +78,9 @@ function MathRenderer.render(box: Box, color: Color3): GuiObject
 			error(`No renderer registered for {child.kind}`)
 		end
 		local object = handler(child, context)
+		if object == nil and builtins[child.kind] then
+			object = builtins[child.kind](child, context)
+		end
 		if typeof(object) ~= "Instance" or not object:IsA("GuiObject") then
 			error(`Renderer for {child.kind} must return a GuiObject`)
 		end
