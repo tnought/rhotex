@@ -70,7 +70,7 @@ The first call can yield for a moment while a font loads.
 
 | Field | What it is |
 | --- | --- |
-| `view.root` | The GuiObject to move, anchor or scale (a `TextLabel` for a single glyph, or a transparent `Frame` otherwise) |
+| `view.root` | The GuiObject to move, anchor or scale; it's a transparent `Frame` for most formulas, but can be a `TextLabel` (as for `x` alone) or what your own renderer returned |
 | `view.box` | The root layout box, including `width`, `ascent` and `descent` in pixels |
 | `view.errors` | The problems found, see [Broken input](#broken-input) |
 | `view:unmount()` | Removes the formula, and calling it twice is fine |
@@ -129,7 +129,7 @@ RhoTeX.render(gui, [[c = 299{,}792{,}458]], {
   To put one in front of a letter, start with empty braces: `{}^{14}\mathrm{C}`.
 - Greek: `\alpha \beta \gamma \delta \epsilon \varepsilon \zeta \eta \theta \vartheta \iota \kappa \lambda \mu \nu \xi \pi \rho \sigma \tau \upsilon \phi \varphi \chi \psi \omega` and `\Gamma \Delta \Theta \Lambda \Xi \Pi \Sigma \Phi \Psi \Omega`.
 - Operators: `+ - * /`, `\pm \mp \times \div \cdot \cup \cap`.
-- Relations: `= < >`, `\le \leq \ge \geq \ne \neq \approx \equiv \sim \in \notin \subset \subseteq` (`\sim` draws ASCII `~` because Roblox's bundled fonts lack U+223C).
+- Relations: `= < >`, `\le \leq \ge \geq \ne \neq \approx \equiv \sim \in \notin \subset \subseteq` (`\sim` draws ASCII `~` because the default font lacks U+223C).
 - Arrows: `\to \rightarrow \leftarrow \Rightarrow \Leftarrow \Leftrightarrow`.
 - Other symbols: `\infty \partial \nabla \forall \exists \emptyset \dots \ldots \cdots \degree`.
 - Functions: `\sin \cos \tan \cot \sec \csc \arcsin \arccos \arctan \sinh \cosh \tanh \log \ln \exp \lim \det \max \min \gcd \mod`, and any other name with `\operatorname{name}`.
@@ -166,7 +166,7 @@ These are read but show a placeholder:
 | The environments `matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix` | `[Matrix]` |
 
 Any other command or environment shows its own source, so `\binom{n}{k}` appears as you typed it.
-Placeholders and shown source don't count as errors.
+Placeholders and unsupported commands don't count as errors.
 For now, use plain `( )` and `[ ]`, which keep the height of the text.
 
 ## Broken input
@@ -187,7 +187,7 @@ The kinds are `Text`, `Rule` (fraction bars), `Group` and `Fallback` (whatever R
 - Only `Fallback` accepts a `measure` function; passing `measure` for any other kind throws an error.
   Registering a new `Fallback` handler without `measure` clears any previously registered `measure`.
 - For `Fallback`, `box.payload.rawTex` is the source, including constructs that show a placeholder such as `\sqrt{x}`.
-  `measure(rawTex, fontSize)` returns `{ width, ascent, descent }` so the formula leaves room for your drawing.
+  `measure(rawTex, fontSize)` returns a table with the fields `width`, `ascent` and `descent` in pixels, so the formula leaves room for your drawing.
 - Both functions can return `nil` for input they don't handle, and RhoTeX then draws it with the built-in renderer.
 - Pass `nil` as the handler to restore the built-in renderer (and clear `measure` for `Fallback`).
 
@@ -241,7 +241,7 @@ Text you don't control does: what players type, what a web server sends, and wha
   Enforce it on the server, because players can bypass a timer that runs on the client.
 - Filtering the source isn't enough, because markup can split a word: `b{}a{}d` is drawn as "bad".
   Filter the text that will be drawn as well.
-  If you register a custom `Fallback` renderer (for example for `\sqrt` or matrices), `drawnText(view.box)` sees only the placeholder (such as `[Sqrt]`), so filter the inner text it renders too.
+  If you register a custom `Fallback` renderer (for example for `\sqrt` or matrices), `drawnText(view.box)` sees only the placeholder (such as `[Sqrt]`) or the raw source, so filter the inner text it renders too.
 
 Roblox removes games that show unfiltered text.
 It also limits a game's text features for at least 24 hours when players hold conversations outside `TextChatService`.
@@ -251,7 +251,7 @@ A formula board must not become a chat.
 This server Script handles formulas that players submit.
 It expects two RemoteEvents in ReplicatedStorage, `SubmitFormula` and `ShowFormula`.
 On the client, call `RhoTeX.render` when `ShowFormula` fires.
-The script ignores empty input, formulas changed in any way by the filter, and submissions sent within 60 seconds of the player's last one.
+The script ignores empty input, formulas over 200 bytes, formulas changed in any way by the filter, and submissions sent within 60 seconds of the player's last one.
 
 ```luau
 local Players = game:GetService("Players")
