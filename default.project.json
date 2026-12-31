@@ -5,9 +5,6 @@
     "ReplicatedStorage": {
       "RhoTeX": {
         "$path": "src"
-      },
-      "RhoTeXTests": {
-        "$path": "tests"
       }
     }
   }
