@@ -30,6 +30,34 @@ local function runTest(name: string, fn: () -> ())
 	end
 end
 
+-- The tree as text: /x/ is italic, [a b] a row, (a)/(b) a fraction and <a> a fallback.
+local function show(node: MathParser.AstNode): string
+	if node.kind == "Glyph" then
+		return if node.style == "italic" then "/" .. node.text .. "/" else node.text
+	elseif node.kind == "Row" then
+		local parts: { string } = {}
+		for _, child in ipairs(node.children) do
+			table.insert(parts, show(child))
+		end
+		return "[" .. table.concat(parts, " ") .. "]"
+	elseif node.kind == "Frac" then
+		return "(" .. show(node.num) .. ")/(" .. show(node.den) .. ")"
+	elseif node.kind == "Script" then
+		local sup = if node.sup then "^" .. show(node.sup) else ""
+		local sub = if node.sub then "_" .. show(node.sub) else ""
+		return show(node.base) .. sup .. sub
+	elseif node.kind == "Fallback" then
+		return "<" .. node.rawTex .. ">"
+	end
+	return node.kind
+end
+
+local function checkTree(tex: string, tree: string, errorCount: number)
+	local res = MathParser.parse(tex)
+	assertEq(show(res.ast), tree, tex)
+	assertEq(#res.errors, errorCount, tex .. " error count")
+end
+
 runTest("valid: empty and whitespace-only input", function()
 	local res = MathParser.parse("   \t\n  ")
 	assertEq(#res.errors, 0, "error count")
@@ -148,6 +176,18 @@ runTest("valid: \\text, \\mathrm and \\operatorname decode commands and drop gro
 	end
 end)
 
+runTest("valid: \\mathrm makes letters upright and reads the rest as math", function()
+	checkTree("\\mathrm{H_2O}", "[H_2 O]", 0)
+	checkTree("\\mathrm{m/s^2}", "[m / s^2]", 0)
+	checkTree("\\mathrm{a-b}", "[a − b]", 0)
+	checkTree("\\mathrm{CO2\\pm\\mu g}", "[CO2 ± μg]", 0)
+	checkTree("\\mathrm{x^\\mu}", "x^μ", 0)
+	checkTree("\\mathrm{x^ab}", "[x^a b]", 0)
+	checkTree("\\mathrm{\\frac{kg}{m^{ab}}}", "(kg)/(m^ab)", 0)
+	checkTree("\\int f\\mathrm dx", "[BigOp /f/ d /x/]", 0)
+	checkTree("\\mathrm{\\mathrm{a}b}c", "[[a b] /c/]", 0)
+end)
+
 runTest("valid: unbraced arguments take one digit, as in LaTeX", function()
 	local half = MathParser.parse("\\frac12")
 	assertEq(#half.errors, 0, "error count")
@@ -192,6 +232,74 @@ runTest("valid: braces around a symbol are kept, because they turn off its spaci
 	assertEq(script.base.kind, "Glyph", "a braced letter is still an italic letter")
 end)
 
+-- Every command the README lists, with the character it draws.
+local commandLists: { [string]: MathParser.GlyphStyle } = {
+	["alpha α beta β gamma γ delta δ epsilon ϵ varepsilon ε zeta ζ eta η theta θ vartheta ϑ iota ι"] = "italic",
+	["kappa κ lambda λ mu μ nu ν xi ξ pi π rho ρ sigma σ tau τ upsilon υ phi ϕ varphi φ chi χ"] = "italic",
+	["psi ψ omega ω"] = "italic",
+	["Gamma Γ Delta Δ Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ Phi Φ Psi Ψ Omega Ω"] = "normal",
+	["pm ± mp ∓ times × div ÷ cdot · cup ∪ cap ∩"] = "normal",
+	["le ≤ leq ≤ ge ≥ geq ≥ ne ≠ neq ≠ approx ≈ equiv ≡ in ∈ notin ∉ subset ⊂ subseteq ⊆"] = "normal",
+	["to → rightarrow → leftarrow ← Rightarrow ⇒ Leftarrow ⇐ Leftrightarrow ⇔"] = "normal",
+	["infty ∞ partial ∂ nabla ∇ forall ∀ exists ∃ emptyset ∅ dots … ldots … cdots ⋯ degree °"] = "normal",
+	["{ { } } % % _ _ & & # # $ $ | ‖"] = "normal",
+	["sin sin cos cos tan tan cot cot sec sec csc csc arcsin arcsin arccos arccos arctan arctan"] = "op",
+	["sinh sinh cosh cosh tanh tanh log log ln ln exp exp lim lim det det max max min min"] = "op",
+	["gcd gcd mod mod"] = "op",
+}
+for list, style in commandLists do
+	for name, character in string.gmatch(list, "(%S+) (%S+)") do
+		runTest("commands: \\" .. name, function()
+			local res = MathParser.parse("\\" .. name)
+			assertEq(#res.errors, 0, "error count")
+			local glyph = res.ast :: MathParser.GlyphNode
+			assertEq(glyph.kind, "Glyph", "kind")
+			assertEq(glyph.text, character, "character")
+			assertEq(glyph.style, style, "style")
+		end)
+	end
+end
+
+runTest("commands: spaces, fractions, big operators, matrices and brackets", function()
+	for _, name in { " ", ",", ":", ";" } do
+		checkTree("a\\" .. name .. "b", "[/a/   /b/]", 0)
+	end
+	for _, name in { "frac", "dfrac", "tfrac" } do
+		checkTree("\\" .. name .. "{1}{2}", "(1)/(2)", 0)
+	end
+	local operators = "sum ∑ prod ∏ int ∫ iint ∬ iiint ∭ oint ∮ bigcup ⋃ bigcap ⋂"
+	for name, symbol in string.gmatch(operators, "(%S+) (%S+)") do
+		assertEq((MathParser.parse("\\" .. name).ast :: MathParser.BigOpNode).symbol, symbol, name)
+	end
+	local delims: { [string]: string } =
+		{ pmatrix = "()", bmatrix = "[]", Bmatrix = "{}", vmatrix = "||", Vmatrix = "‖‖" }
+	for name, delim in delims do
+		local res = MathParser.parse("\\begin{" .. name .. "}1\\end{" .. name .. "}")
+		assertEq((res.ast :: MathParser.MatrixNode).delim, delim, name)
+	end
+	assertEq(
+		(MathParser.parse("\\begin{matrix}1\\end{matrix}").ast :: MathParser.MatrixNode).delim,
+		nil,
+		"matrix"
+	)
+	local brackets: { [string]: string } = {
+		["( ("] = ") )",
+		["[ ["] = "] ]",
+		["\\{ {"] = "\\} }",
+		["| |"] = "\\| ‖",
+		["\\langle ⟨"] = "\\rangle ⟩",
+		["\\lfloor ⌊"] = "\\rfloor ⌋",
+		["\\lceil ⌈"] = "\\rceil ⌉",
+	}
+	for left, right in brackets do
+		local opening, closing = string.split(left, " "), string.split(right, " ")
+		local res = MathParser.parse("\\left" .. opening[1] .. " x \\right" .. closing[1])
+		assertEq(#res.errors, 0, left .. " error count")
+		assertEq((res.ast :: MathParser.DelimNode).left, opening[2], left)
+		assertEq((res.ast :: MathParser.DelimNode).right, closing[2], right)
+	end
+end)
+
 runTest("malformed: trailing backslash", function()
 	assertTrue(#MathParser.parse("x + \\").errors >= 1, "expected trailing backslash error")
 end)
@@ -220,6 +328,12 @@ runTest("malformed: missing arguments on frac", function()
 	assertTrue(#resOne.errors >= 1, "expected missing denominator error")
 end)
 
+runTest("malformed: a missing argument leaves the end of its group alone", function()
+	checkTree("\\frac{x^}{2} + y", "[(/x/^)/(2) + /y/]", 1)
+	checkTree("{\\mathrm} + y", "[[] + /y/]", 1)
+	checkTree("\\frac{\\frac{1}}{2} + y", "[((1)/())/(2) + /y/]", 1)
+end)
+
 runTest("malformed: unclosed sqrt optional index and missing body", function()
 	local res = MathParser.parse("\\sqrt[3")
 	assertTrue(#res.errors >= 2, "expected missing ] and missing body errors")
@@ -239,6 +353,13 @@ end)
 runTest("malformed: leading superscript and subscript without base", function()
 	assertTrue(#MathParser.parse("^2").errors >= 1, "expected unexpected ^ error")
 	assertTrue(#MathParser.parse("_i").errors >= 1, "expected unexpected _ error")
+end)
+
+runTest("malformed: a script without a base is reported but still drawn as a script", function()
+	checkTree("^{14}C", "[[]^14 /C/]", 1)
+	checkTree("a{_i^2 b}", "[/a/ [[]^2_/i/ /b/]]", 1)
+	checkTree("a + _i^2 b", "[/a/ +^2_/i/ /b/]", 0)
+	checkTree("{}^{14}C", "[[]^14 /C/]", 0)
 end)
 
 runTest("malformed: duplicate superscripts and subscripts", function()
@@ -342,9 +463,71 @@ runTest("fallback: unsupported commands keep their brace arguments", function()
 	assertEq((children[3] :: MathParser.FallbackNode).rawTex, "\\binom{n}{k}", "two arguments")
 end)
 
+runTest("fallback: constructs without a layout yet keep their source", function()
+	local constructs: { [string]: string } = {
+		["\\sqrt{x + 1}"] = "Sqrt",
+		["\\sqrt[3] x"] = "Sqrt",
+		["\\left( \\frac{a}{b} \\right]"] = "Delim",
+		["\\int"] = "BigOp",
+		["\\sum_{i = 1}^{n}"] = "BigOp",
+		["\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}"] = "Matrix",
+	}
+	for tex, kind in constructs do
+		local children = (MathParser.parse("a + " .. tex .. " + b").ast :: MathParser.RowNode).children
+		assertEq(#children, 5, tex .. " child count")
+		assertEq(children[3].kind, kind, tex .. " kind")
+		assertEq((children[3] :: any).rawTex, tex, tex .. " rawTex")
+	end
+
+	local children = (MathParser.parse("\\sum^12").ast :: MathParser.RowNode).children
+	assertEq((children[1] :: any).rawTex, "\\sum^1", "an unbraced limit is one digit")
+	assertEq((children[2] :: MathParser.GlyphNode).text, "2", "second digit")
+end)
+
+runTest("fallback: a backslash takes the whole character after it", function()
+	for _, character in { "é", "→", "😀" } do
+		checkTree("\\" .. character .. " + 1", "[<\\" .. character .. "> + 1]", 0)
+	end
+end)
+
 runTest("safety: max recursion depth prevents stack overflow", function()
 	local deep = string.rep("{", 40) .. "x" .. string.rep("}", 40)
 	assertTrue(#MathParser.parse(deep, { maxDepth = 8 }).errors >= 1, "expected max depth error")
+end)
+
+local nestings: { [string]: string } =
+	{ ["\\frac{1}{1+"] = "fractions", ["x^{"] = "scripts", ["\\sqrt{"] = "roots", ["{"] = "groups" }
+for opening, name in nestings do
+	runTest("safety: 16 nested " .. name .. " are read, and what follows deeper ones too", function()
+		local function nested(levels: number): string
+			return string.rep(opening, levels) .. "x" .. string.rep("}", levels) .. "+q"
+		end
+		assertEq(#MathParser.parse(nested(16)).errors, 0, "16 levels")
+
+		local res = MathParser.parse(nested(17))
+		assertEq(#res.errors, if name == "fractions" then 2 else 1, "17 levels")
+		assertTrue(string.find(res.errors[1], "position %d+$") ~= nil, "error position")
+		local children = (res.ast :: MathParser.RowNode).children
+		assertEq(#children, 3, "child count")
+		assertEq(show(children[3]), "/q/", "after the nesting")
+	end)
+end
+
+runTest("safety: an argument without braces can be too deep as well", function()
+	local res = MathParser.parse("x^2+y", { maxDepth = 0 })
+	assertEq(show(res.ast), "[/x/^<2> + /y/]", "tree")
+	assertEq(#res.errors, 1, "error count")
+end)
+
+runTest("safety: the default limits stop endless input", function()
+	for _, piece in { "{", "x^{", "\\frac{", "\\left(", "\\sqrt", "\\mathrm", "\\begin{pmatrix}", "x" } do
+		local res = MathParser.parse(string.rep(piece, 30000))
+		assertTrue(#res.errors > 0, piece .. " with both limits")
+		res = MathParser.parse(string.rep(piece, 30000), { maxTokens = 1e9 })
+		assertTrue(#res.errors > 0 or piece == "x", piece .. " with only the depth limit")
+	end
+	local children = (MathParser.parse(string.rep("x", 600)).ast :: MathParser.RowNode).children
+	assertEq(#children, 512, "tokens read")
 end)
 
 runTest("safety: max token limit truncates oversized input cleanly", function()

@@ -7,11 +7,11 @@ export type GlyphStyle = "normal" | "italic" | "op"
 export type RowNode = { kind: "Row", children: { AstNode } }
 export type GlyphNode = { kind: "Glyph", text: string, style: GlyphStyle }
 export type FracNode = { kind: "Frac", num: AstNode, den: AstNode }
-export type SqrtNode = { kind: "Sqrt", index: AstNode?, body: AstNode }
+export type SqrtNode = { kind: "Sqrt", index: AstNode?, body: AstNode, rawTex: string? }
 export type ScriptNode = { kind: "Script", base: AstNode, sup: AstNode?, sub: AstNode? }
-export type DelimNode = { kind: "Delim", left: string, right: string, body: AstNode }
-export type BigOpNode = { kind: "BigOp", symbol: string, lower: AstNode?, upper: AstNode? }
-export type MatrixNode = { kind: "Matrix", rows: { { AstNode } }, delim: string? }
+export type DelimNode = { kind: "Delim", left: string, right: string, body: AstNode, rawTex: string? }
+export type BigOpNode = { kind: "BigOp", symbol: string, lower: AstNode?, upper: AstNode?, rawTex: string? }
+export type MatrixNode = { kind: "Matrix", rows: { { AstNode } }, delim: string?, rawTex: string? }
 export type FallbackNode = { kind: "Fallback", rawTex: string, reason: string }
 
 export type AstNode =
@@ -61,8 +61,10 @@ type ParserState = {
 	source: string,
 	tokens: { Token },
 	index: number,
+	readTo: number, -- last byte of the source that was read
 	depth: number,
 	maxDepth: number,
+	upright: boolean, -- inside \mathrm
 	errors: { string },
 }
 
@@ -248,8 +250,10 @@ local function tokenize(src: string, maxTokens: number, errors: { string }): { T
 				push("command", name, startPos, startPos + #name)
 				i += 1 + #name
 			else
-				push("command", nextCh, startPos, startPos + 1)
-				i += 2
+				-- The whole character: \π is one command, although π is two bytes long.
+				local character = string.match(src, "^" .. utf8.charpattern, i + 1) or nextCh
+				push("command", character, startPos, startPos + #character)
+				i += 1 + #character
 			end
 		elseif ch == "{" then
 			push("lbrace", ch, i, i)
@@ -307,6 +311,7 @@ local function consume(state: ParserState): Token
 	local tok = peek(state, 0)
 	if state.index < #state.tokens then
 		state.index += 1
+		state.readTo = tok.last
 	end
 	return tok
 end
@@ -315,10 +320,9 @@ local function addError(state: ParserState, msg: string)
 	table.insert(state.errors, msg)
 end
 
--- The source text from `firstPos` to the end of the last token read, exactly as it was written.
+-- The source text from `firstPos` to the last thing read, exactly as it was written.
 local function sourceFrom(state: ParserState, firstPos: number): string
-	local previous = state.tokens[state.index - 1]
-	return string.sub(state.source, firstPos, previous.last)
+	return string.sub(state.source, firstPos, state.readTo)
 end
 
 local function commandText(name: string): string
@@ -332,7 +336,7 @@ local function commandText(name: string): string
 end
 
 -- Reads a {...} group as plain text, or returns nil if there isn't one. \text keeps the spaces between
--- its words; math-mode groups such as \mathrm ignore them.
+-- its words; math-mode groups such as \operatorname ignore them.
 local function readPlainGroup(state: ParserState, keepSpaces: boolean): string?
 	local open = peek(state)
 	if open.kind ~= "lbrace" then
@@ -494,26 +498,42 @@ local function parseMatrix(state: ParserState, envName: string, startPos: number
 		kind = "Matrix",
 		rows = rows,
 		delim = if delimSpec ~= "" then delimSpec else nil,
+		rawTex = sourceFrom(state, startPos),
 	}
 end
 
-parseArg = function(state: ParserState): AstNode
-	if state.depth >= state.maxDepth then
-		addError(state, "Maximum recursion depth exceeded")
-		return { kind = "Fallback", rawTex = "", reason = "Max recursion depth exceeded" }
-	end
-
+-- Skips a group that is nested too deeply as a whole, so that what follows it is still read.
+local function skipTooDeep(state: ParserState): AstNode
 	local tok = peek(state)
-	if tok.kind == "eof" then
+	addError(
+		state,
+		string.format("Maximum recursion depth (%d) exceeded at position %d", state.maxDepth, tok.pos)
+	)
+	if readPlainGroup(state, false) == nil then
+		consume(state)
+	end
+	return {
+		kind = "Fallback",
+		rawTex = sourceFrom(state, tok.pos),
+		reason = "Max recursion depth exceeded",
+	}
+end
+
+-- Reads what a command, ^ or _ applies to. The caller counts the level of nesting.
+parseArg = function(state: ParserState): AstNode
+	local tok = peek(state)
+	if isRowStop(tok, false) then
+		-- Left alone, because it closes a group around the missing argument.
 		addError(state, string.format("Expected argument at position %d", tok.pos))
 		return { kind = "Glyph", text = "", style = "normal" }
+	end
+	if state.depth > state.maxDepth then
+		return skipTooDeep(state)
 	end
 
 	if tok.kind == "lbrace" then
 		consume(state)
-		state.depth += 1
 		local inner = parseRow(state, false)
-		state.depth -= 1
 		if peek(state).kind == "rbrace" then
 			consume(state)
 		else
@@ -525,6 +545,7 @@ parseArg = function(state: ParserState): AstNode
 	if tok.kind == "number" and #tok.value > 1 then
 		-- As in LaTeX, an unbraced argument is one digit: \frac12 is 1/2, and x^10 is x^1 followed by 0.
 		local digit = string.sub(tok.value, 1, 1)
+		state.readTo = tok.pos
 		tok.value = string.sub(tok.value, 2)
 		tok.pos += 1
 		return { kind = "Glyph", text = digit, style = "normal" }
@@ -534,14 +555,19 @@ parseArg = function(state: ParserState): AstNode
 end
 
 parseAtom = function(state: ParserState): AstNode
-	if state.depth >= state.maxDepth then
-		addError(state, "Maximum recursion depth exceeded")
-		local tok = consume(state)
-		return {
-			kind = "Fallback",
-			rawTex = sourceFrom(state, tok.pos),
-			reason = "Max recursion depth exceeded",
-		}
+	if state.depth > state.maxDepth then
+		return skipTooDeep(state)
+	end
+
+	if peek(state).kind == "lbrace" then
+		state.depth += 1
+		local inner = parseArg(state)
+		state.depth -= 1
+		if inner.kind == "Glyph" and inner.style ~= "italic" then
+			-- Braces turn off a symbol's spacing: 1{,}000 has no gap after the comma.
+			return { kind = "Row", children = { inner } }
+		end
+		return inner
 	end
 
 	local tok = consume(state)
@@ -549,24 +575,10 @@ parseAtom = function(state: ParserState): AstNode
 	if tok.kind == "number" then
 		return { kind = "Glyph", text = tok.value, style = "normal" }
 	elseif tok.kind == "ident" then
-		return { kind = "Glyph", text = tok.value, style = "italic" }
+		return { kind = "Glyph", text = tok.value, style = if state.upright then "normal" else "italic" }
 	elseif tok.kind == "symbol" or tok.kind == "lbrack" or tok.kind == "rbrack" then
 		local display = if tok.value == "-" then "−" else tok.value
 		return { kind = "Glyph", text = display, style = "normal" }
-	elseif tok.kind == "lbrace" then
-		state.depth += 1
-		local inner = parseRow(state, false)
-		state.depth -= 1
-		if peek(state).kind == "rbrace" then
-			consume(state)
-		else
-			addError(state, string.format("Missing closing '}' for group at position %d", tok.pos))
-		end
-		if inner.kind == "Glyph" and inner.style ~= "italic" then
-			-- Braces turn off a symbol's spacing: 1{,}000 has no gap after the comma.
-			return { kind = "Row", children = { inner } }
-		end
-		return inner
 	elseif tok.kind == "command" then
 		local name = tok.value
 
@@ -593,7 +605,7 @@ parseAtom = function(state: ParserState): AstNode
 			end
 			local body = parseArg(state)
 			state.depth -= 1
-			return { kind = "Sqrt", index = rootIndex, body = body }
+			return { kind = "Sqrt", index = rootIndex, body = body, rawTex = sourceFrom(state, tok.pos) }
 		elseif name == "left" then
 			state.depth += 1
 			local leftDelim = parseDelimiterToken(state)
@@ -606,7 +618,13 @@ parseAtom = function(state: ParserState): AstNode
 				addError(state, string.format("Missing matching \\right for \\left at position %d", tok.pos))
 			end
 			state.depth -= 1
-			return { kind = "Delim", left = leftDelim, right = rightDelim, body = body }
+			return {
+				kind = "Delim",
+				left = leftDelim,
+				right = rightDelim,
+				body = body,
+				rawTex = sourceFrom(state, tok.pos),
+			}
 		elseif name == "begin" then
 			local envName = readPlainGroup(state, false)
 			if envName == nil then
@@ -620,7 +638,15 @@ parseAtom = function(state: ParserState): AstNode
 			local node = parseMatrix(state, envName, tok.pos)
 			state.depth -= 1
 			return node
-		elseif name == "text" or name == "mathrm" or name == "operatorname" then
+		elseif name == "mathrm" then
+			local outerUpright = state.upright
+			state.upright = true
+			state.depth += 1
+			local body = parseArg(state)
+			state.depth -= 1
+			state.upright = outerUpright
+			return body
+		elseif name == "text" or name == "operatorname" then
 			local plain = readPlainGroup(state, name == "text")
 			if plain ~= nil then
 				return {
@@ -632,12 +658,22 @@ parseAtom = function(state: ParserState): AstNode
 			addError(state, string.format("Expected '{...}' after \\%s at position %d", name, tok.pos))
 			return { kind = "Glyph", text = "", style = "normal" }
 		elseif BIG_OPS[name] ~= nil then
-			return { kind = "BigOp", symbol = BIG_OPS[name], lower = nil, upper = nil }
+			return {
+				kind = "BigOp",
+				symbol = BIG_OPS[name],
+				lower = nil,
+				upper = nil,
+				rawTex = sourceFrom(state, tok.pos),
+			}
 		elseif UPRIGHT_FUNCS[name] then
 			return { kind = "Glyph", text = name, style = "op" }
 		elseif GREEK_AND_SYMBOLS[name] ~= nil then
 			local entry = GREEK_AND_SYMBOLS[name]
-			return { kind = "Glyph", text = entry.text, style = entry.style }
+			return {
+				kind = "Glyph",
+				text = entry.text,
+				style = if state.upright then "normal" else entry.style,
+			}
 		elseif SPACE_COMMANDS[name] ~= nil then
 			return { kind = "Glyph", text = SPACE_COMMANDS[name], style = "normal" }
 		elseif ESCAPED_LITERALS[name] ~= nil then
@@ -659,8 +695,39 @@ parseAtom = function(state: ParserState): AstNode
 	return { kind = "Glyph", text = "", style = "normal" }
 end
 
+-- What a token adds to a word inside \mathrm, or nil if it isn't part of one.
+local function wordPart(tok: Token): string?
+	if tok.kind == "ident" or tok.kind == "number" then
+		return tok.value
+	end
+	local symbol = if tok.kind == "command" then GREEK_AND_SYMBOLS[tok.value] else nil
+	return if symbol ~= nil and symbol.style == "italic" then symbol.text else nil
+end
+
+-- Letters that follow each other in \mathrm are one word, drawn as one label: \mathrm{kg}.
+local function readWord(state: ParserState): AstNode
+	local parts: { string } = {}
+	local part = wordPart(peek(state))
+	while part ~= nil do
+		table.insert(parts, part)
+		consume(state)
+		part = wordPart(peek(state))
+	end
+	return { kind = "Glyph", text = table.concat(parts), style = "normal" }
+end
+
 local function parseScriptedAtom(state: ParserState): AstNode
-	local base = parseAtom(state)
+	local first = peek(state)
+	local base: AstNode
+	if first.kind == "sup" or first.kind == "sub" then
+		-- As in LaTeX, the script hangs on nothing. It's reported because something is probably missing.
+		addError(state, string.format("Unexpected token '%s' at position %d", first.value, first.pos))
+		base = { kind = "Row", children = {} }
+	elseif state.upright and wordPart(first) ~= nil then
+		base = readWord(state)
+	else
+		base = parseAtom(state)
+	end
 	local supNode: AstNode? = nil
 	local subNode: AstNode? = nil
 
@@ -696,6 +763,7 @@ local function parseScriptedAtom(state: ParserState): AstNode
 	if base.kind == "BigOp" then
 		base.upper = supNode
 		base.lower = subNode
+		base.rawTex = sourceFrom(state, first.pos)
 		return base
 	end
 
@@ -739,8 +807,10 @@ function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
 		source = tex,
 		tokens = tokens,
 		index = 1,
+		readTo = 0,
 		depth = 0,
 		maxDepth = maxDepth,
+		upright = false,
 		errors = errors,
 	}
 
