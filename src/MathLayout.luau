@@ -34,6 +34,9 @@ export type FontSpec = {
 
 export type MeasureFn = (text: string, font: FontSpec, fontSize: number) -> TextMetrics
 
+-- Returns nil when the text couldn't be measured.
+export type RawMeasureFn = (text: string, font: Font, fontSize: number) -> TextMetrics?
+
 export type FallbackMetrics = {
 	width: number,
 	ascent: number,
@@ -87,39 +90,52 @@ local DEFAULT_SCRIPT_SCALE = 0.70
 local DEFAULT_ASCENT_RATIO = 0.78
 local DEFAULT_MATH_AXIS_RATIO = 0.25 -- the middle of + and = in the default font
 
-local BINARY_RELATIONS: { [string]: boolean } = {
-	["+"] = true,
-	["−"] = true,
-	["="] = true,
-	["±"] = true,
-	["∓"] = true,
-	["×"] = true,
-	["÷"] = true,
-	["·"] = true,
-	["<"] = true,
-	[">"] = true,
-	["≤"] = true,
-	["≥"] = true,
-	["≠"] = true,
-	["≈"] = true,
-	["≡"] = true,
-	["~"] = true,
-	["→"] = true,
-	["←"] = true,
-	["⇒"] = true,
-	["⇐"] = true,
-	["⇔"] = true,
-	["∈"] = true,
-	["∉"] = true,
-	["⊂"] = true,
-	["⊆"] = true,
-	["∪"] = true,
-	["∩"] = true,
+type AtomClass = "ord" | "op" | "bin" | "rel" | "open" | "close" | "punct"
+
+local GLYPH_CLASSES: { [string]: AtomClass } = {
+	["+"] = "bin",
+	["−"] = "bin",
+	["±"] = "bin",
+	["∓"] = "bin",
+	["×"] = "bin",
+	["÷"] = "bin",
+	["·"] = "bin",
+	["*"] = "bin",
+	["∪"] = "bin",
+	["∩"] = "bin",
+	["="] = "rel",
+	["<"] = "rel",
+	[">"] = "rel",
+	["≤"] = "rel",
+	["≥"] = "rel",
+	["≠"] = "rel",
+	["≈"] = "rel",
+	["≡"] = "rel",
+	["~"] = "rel",
+	["→"] = "rel",
+	["←"] = "rel",
+	["⇒"] = "rel",
+	["⇐"] = "rel",
+	["⇔"] = "rel",
+	["∈"] = "rel",
+	["∉"] = "rel",
+	["⊂"] = "rel",
+	["⊆"] = "rel",
+	[":"] = "rel",
+	["("] = "open",
+	["["] = "open",
+	["{"] = "open",
+	[")"] = "close",
+	["]"] = "close",
+	["}"] = "close",
+	["!"] = "close",
+	["?"] = "close",
+	[","] = "punct",
+	[";"] = "punct",
 }
 
-local boundsCache: { [string]: TextMetrics } = {}
-local sharedTextService: TextService? = nil
-local sharedBoundsParams: GetTextBoundsParams? = nil
+local MathLayout = {}
+local CACHE_LIMIT = 4096
 
 local function resolveFontFace(spec: FontSpec): Font
 	if spec.fontFace ~= nil then
@@ -128,58 +144,72 @@ local function resolveFontFace(spec: FontSpec): Font
 	return Font.new(spec.family, spec.weight or Enum.FontWeight.Regular, spec.style or Enum.FontStyle.Normal)
 end
 
-local function makeCacheKey(text: string, spec: FontSpec, fontSize: number): string
-	local weightName = if spec.weight then spec.weight.Name else "Regular"
-	local styleName = if spec.style then spec.style.Name else "Normal"
-	return string.format("%s|%s|%s|%d|%s", spec.family, weightName, styleName, fontSize, text)
+-- Returns a cached measureText function and a function to clear its cache.
+-- Failed measurements yield an estimate that isn't cached.
+function MathLayout.newCachedMeasure(measure: RawMeasureFn): (MeasureFn, () -> ())
+	local cache: { [string]: TextMetrics } = {}
+	local count = 0
+
+	local function clear()
+		table.clear(cache)
+		count = 0
+	end
+
+	local function cachedMeasure(text: string, spec: FontSpec, fontSize: number): TextMetrics
+		if text == "" then
+			return { width = 0, height = fontSize }
+		end
+
+		local font = resolveFontFace(spec)
+		local key = string.format(
+			"%d:%s|%s|%s|%s|%s",
+			#font.Family,
+			font.Family,
+			font.Weight.Name,
+			font.Style.Name,
+			tostring(fontSize),
+			text
+		)
+		local cached = cache[key]
+		if cached then
+			return cached
+		end
+
+		local metrics = measure(text, font, fontSize)
+		if metrics == nil then
+			-- Multiplying by 0.55 can put an integral width just above the next pixel boundary.
+			local length = utf8.len(text) or #text
+			return { width = math.ceil(length * fontSize * 55 / 100), height = fontSize }
+		end
+
+		if count >= CACHE_LIMIT then
+			clear()
+		end
+		cache[key] = metrics
+		count += 1
+		return metrics
+	end
+
+	return cachedMeasure, clear
 end
 
-local function defaultRobloxMeasure(text: string, spec: FontSpec, fontSize: number): TextMetrics
-	if text == "" then
-		return { width = 0, height = fontSize }
-	end
-
-	local key = makeCacheKey(text, spec, fontSize)
-	local cached = boundsCache[key]
-	if cached ~= nil then
-		return cached
-	end
-
-	if sharedTextService == nil then
-		sharedTextService = game:GetService("TextService")
-	end
-	if sharedBoundsParams == nil then
-		local p = Instance.new("GetTextBoundsParams")
-		p.Width = 0
-		p.RichText = false
-		sharedBoundsParams = p
-	end
-
-	local params = sharedBoundsParams :: GetTextBoundsParams
-	params.Text = text
-	params.Font = resolveFontFace(spec)
-	params.Size = fontSize
-
+local function measureRobloxText(text: string, font: Font, fontSize: number): TextMetrics?
 	local ok, bounds = pcall(function()
-		return (sharedTextService :: TextService):GetTextBoundsAsync(params)
+		local params = Instance.new("GetTextBoundsParams")
+		params.Width = 0
+		params.RichText = false
+		params.Text = text
+		params.Font = font
+		params.Size = fontSize
+		return game:GetService("TextService"):GetTextBoundsAsync(params)
 	end)
-
-	local metrics: TextMetrics
-	if ok then
-		metrics = {
-			width = math.ceil(bounds.X),
-			height = math.ceil(bounds.Y),
-		}
-	else
-		metrics = {
-			width = math.ceil(#text * fontSize * 0.55),
-			height = fontSize,
-		}
+	if not ok then
+		return nil
 	end
-
-	boundsCache[key] = metrics
-	return metrics
+	return { width = math.ceil(bounds.X), height = math.ceil(bounds.Y) }
 end
+
+local defaultRobloxMeasure, clearDefaultCache = MathLayout.newCachedMeasure(measureRobloxText)
 
 local function makeDefaultFonts(): FontTable
 	local serifFamily = "rbxasset://fonts/families/Merriweather.json"
@@ -190,6 +220,10 @@ local function makeDefaultFonts(): FontTable
 		op = { family = serifFamily, weight = Enum.FontWeight.Regular, style = Enum.FontStyle.Normal },
 		mono = { family = monoFamily, weight = Enum.FontWeight.Regular, style = Enum.FontStyle.Normal },
 	}
+end
+
+local function fontSizeInPixels(size: number): number
+	return math.clamp(math.round(size), 1, 100)
 end
 
 local function resolveConfig(options: LayoutOptions?): ResolvedConfig
@@ -203,8 +237,8 @@ local function resolveConfig(options: LayoutOptions?): ResolvedConfig
 	end
 
 	return {
-		fontSize = if options and options.fontSize then options.fontSize else DEFAULT_FONT_SIZE,
-		minFontSize = if options and options.minFontSize then options.minFontSize else DEFAULT_MIN_FONT_SIZE,
+		fontSize = fontSizeInPixels((options and options.fontSize) or DEFAULT_FONT_SIZE),
+		minFontSize = fontSizeInPixels((options and options.minFontSize) or DEFAULT_MIN_FONT_SIZE),
 		fracScale = if options and options.fracScale then options.fracScale else DEFAULT_FRAC_SCALE,
 		scriptScale = if options and options.scriptScale then options.scriptScale else DEFAULT_SCRIPT_SCALE,
 		ascentRatio = if options and options.ascentRatio then options.ascentRatio else DEFAULT_ASCENT_RATIO,
@@ -231,11 +265,11 @@ local function pickFont(config: ResolvedConfig, style: GlyphStyle): FontSpec
 	return config.fonts.normal
 end
 
-local function clampFontSize(size: number, minSize: number): number
-	return math.max(minSize, math.round(size))
+local function childFontSize(parent: number, scale: number, minimum: number): number
+	return math.min(parent, math.max(minimum, math.round(parent * scale)))
 end
 
-local layoutNode: (node: AstNode, fontSize: number, config: ResolvedConfig) -> Box
+local layoutNode: (node: AstNode, fontSize: number, config: ResolvedConfig, inScript: boolean) -> Box
 
 local function layoutGlyph(node: MathParser.GlyphNode, fontSize: number, config: ResolvedConfig): Box
 	local fontSpec = pickFont(config, node.style)
@@ -293,25 +327,72 @@ local function layoutFallback(rawTex: string, reason: string, fontSize: number, 
 	}
 end
 
-local function getHorizontalGap(prevNode: AstNode?, nextNode: AstNode, fontSize: number): number
-	if prevNode == nil then
-		return 0
+local function atomClass(node: AstNode): AtomClass?
+	if node.kind == "Script" then
+		return atomClass(node.base)
+	elseif node.kind ~= "Glyph" then
+		return "ord"
+	elseif node.style == "op" then
+		return "op"
+	elseif not string.find(node.text, "[^ ]") then
+		return nil
 	end
+	return GLYPH_CLASSES[node.text] or "ord"
+end
 
-	local prevIsRel = prevNode.kind == "Glyph" and BINARY_RELATIONS[prevNode.text] == true
-	local nextIsRel = nextNode.kind == "Glyph" and BINARY_RELATIONS[nextNode.text] == true
-	if prevIsRel or nextIsRel then
-		return math.max(2, math.round(fontSize * 0.2))
+-- A following atom can turn a binary operator into an ordinary symbol, changing the gap before it.
+local function classifyRow(children: { AstNode }): { [number]: AtomClass? }
+	local classes: { [number]: AtomClass? } = {}
+	local previousIndex = 0
+	for i, child in ipairs(children) do
+		local current: AtomClass? = atomClass(child)
+		if current == nil then
+			continue
+		end
+		local previous = classes[previousIndex]
+		if current == "bin" and previous ~= "ord" and previous ~= "close" then
+			current = "ord"
+		end
+		if previous == "bin" and (current == "rel" or current == "close" or current == "punct") then
+			classes[previousIndex] = "ord"
+		end
+		classes[i] = current
+		previousIndex = i
 	end
+	if classes[previousIndex] == "bin" then
+		classes[previousIndex] = "ord"
+	end
+	return classes
+end
 
-	if prevNode.kind == "Glyph" and prevNode.style == "op" then
+local function atomGap(left: AtomClass, right: AtomClass, fontSize: number, inScript: boolean): number
+	if
+		(right == "op" and (left == "ord" or left == "op" or left == "close"))
+		or (left == "op" and right == "ord")
+		or (left == "punct" and not inScript)
+	then
 		return math.max(2, math.round(fontSize * 0.14))
 	end
-
+	if inScript then
+		return 0
+	end
+	local wide = math.max(2, math.round(fontSize * 0.2))
+	if left == "bin" or right == "bin" then
+		return wide
+	elseif left == "rel" then
+		return if right == "rel" or right == "close" or right == "punct" then 0 else wide
+	elseif right == "rel" and left ~= "open" then
+		return wide
+	end
 	return 0
 end
 
-local function layoutRow(node: MathParser.RowNode, fontSize: number, config: ResolvedConfig): Box
+local function layoutRow(
+	node: MathParser.RowNode,
+	fontSize: number,
+	config: ResolvedConfig,
+	inScript: boolean
+): Box
 	local children = node.children
 	if #children == 0 then
 		local ascent = math.round(fontSize * config.ascentRatio)
@@ -331,11 +412,18 @@ local function layoutRow(node: MathParser.RowNode, fontSize: number, config: Res
 	local maxAscent = 0
 	local maxDescent = 0
 	local cursorX = 0
-	local prevAst: AstNode? = nil
+	local classes = classifyRow(children)
+	local previous: AtomClass? = nil
 
-	for _, childAst in ipairs(children) do
-		cursorX += getHorizontalGap(prevAst, childAst, fontSize)
-		local box = layoutNode(childAst, fontSize, config)
+	for i, childAst in ipairs(children) do
+		local current: AtomClass? = classes[i]
+		if current ~= nil then
+			if previous ~= nil then
+				cursorX += atomGap(previous, current, fontSize, inScript)
+			end
+			previous = current
+		end
+		local box = layoutNode(childAst, fontSize, config, inScript)
 		box.x = cursorX
 		cursorX += box.width
 		if box.ascent > maxAscent then
@@ -345,7 +433,6 @@ local function layoutRow(node: MathParser.RowNode, fontSize: number, config: Res
 			maxDescent = box.descent
 		end
 		table.insert(childBoxes, box)
-		prevAst = childAst
 	end
 
 	for _, box in ipairs(childBoxes) do
@@ -364,10 +451,15 @@ local function layoutRow(node: MathParser.RowNode, fontSize: number, config: Res
 	}
 end
 
-local function layoutFrac(node: MathParser.FracNode, fontSize: number, config: ResolvedConfig): Box
-	local childSize = clampFontSize(fontSize * config.fracScale, config.minFontSize)
-	local numBox = layoutNode(node.num, childSize, config)
-	local denBox = layoutNode(node.den, childSize, config)
+local function layoutFrac(
+	node: MathParser.FracNode,
+	fontSize: number,
+	config: ResolvedConfig,
+	inScript: boolean
+): Box
+	local childSize = childFontSize(fontSize, config.fracScale, config.minFontSize)
+	local numBox = layoutNode(node.num, childSize, config, inScript)
+	local denBox = layoutNode(node.den, childSize, config, inScript)
 
 	local numHeight = numBox.ascent + numBox.descent
 	local denHeight = denBox.ascent + denBox.descent
@@ -375,10 +467,12 @@ local function layoutFrac(node: MathParser.FracNode, fontSize: number, config: R
 	local ruleThickness = math.max(1, math.round(fontSize * 0.06))
 	local ruleGap = math.max(2, math.round(fontSize * 0.14))
 	local horizPad = math.max(2, math.round(fontSize * 0.12))
+	local sideGap = math.max(2, math.round(fontSize * 0.1))
 	local axisHeight = math.round(fontSize * config.mathAxisRatio)
 
 	local innerWidth = math.max(numBox.width, denBox.width)
-	local totalWidth = innerWidth + horizPad * 2
+	local ruleWidth = innerWidth + horizPad * 2
+	local totalWidth = ruleWidth + sideGap * 2
 
 	numBox.x = math.round((totalWidth - numBox.width) * 0.5)
 	numBox.y = 0
@@ -386,9 +480,9 @@ local function layoutFrac(node: MathParser.FracNode, fontSize: number, config: R
 	local ruleY = numHeight + ruleGap
 	local ruleBox: Box = {
 		kind = "Rule",
-		x = 0,
+		x = sideGap,
 		y = ruleY,
-		width = totalWidth,
+		width = ruleWidth,
 		ascent = ruleThickness,
 		descent = 0,
 		payload = { thickness = ruleThickness },
@@ -417,12 +511,17 @@ local function layoutFrac(node: MathParser.FracNode, fontSize: number, config: R
 	}
 end
 
-local function layoutScript(node: MathParser.ScriptNode, fontSize: number, config: ResolvedConfig): Box
-	local baseBox = layoutNode(node.base, fontSize, config)
-	local scriptSize = clampFontSize(fontSize * config.scriptScale, config.minFontSize)
+local function layoutScript(
+	node: MathParser.ScriptNode,
+	fontSize: number,
+	config: ResolvedConfig,
+	inScript: boolean
+): Box
+	local baseBox = layoutNode(node.base, fontSize, config, inScript)
+	local scriptSize = childFontSize(fontSize, config.scriptScale, config.minFontSize)
 
-	local supBox: Box? = if node.sup ~= nil then layoutNode(node.sup, scriptSize, config) else nil
-	local subBox: Box? = if node.sub ~= nil then layoutNode(node.sub, scriptSize, config) else nil
+	local supBox: Box? = if node.sup ~= nil then layoutNode(node.sup, scriptSize, config, true) else nil
+	local subBox: Box? = if node.sub ~= nil then layoutNode(node.sub, scriptSize, config, true) else nil
 
 	local scriptGap = math.max(1, math.round(fontSize * 0.04))
 	local italicCorrection = if node.base.kind == "Glyph" and node.base.style == "italic"
@@ -505,15 +604,15 @@ local function layoutScript(node: MathParser.ScriptNode, fontSize: number, confi
 	}
 end
 
-layoutNode = function(node: AstNode, fontSize: number, config: ResolvedConfig): Box
+layoutNode = function(node: AstNode, fontSize: number, config: ResolvedConfig, inScript: boolean): Box
 	if node.kind == "Glyph" then
 		return layoutGlyph(node, fontSize, config)
 	elseif node.kind == "Row" then
-		return layoutRow(node, fontSize, config)
+		return layoutRow(node, fontSize, config, inScript)
 	elseif node.kind == "Frac" then
-		return layoutFrac(node, fontSize, config)
+		return layoutFrac(node, fontSize, config, inScript)
 	elseif node.kind == "Script" then
-		return layoutScript(node, fontSize, config)
+		return layoutScript(node, fontSize, config, inScript)
 	elseif node.kind == "Fallback" then
 		return layoutFallback(node.rawTex, node.reason, fontSize, config)
 	end
@@ -526,18 +625,14 @@ layoutNode = function(node: AstNode, fontSize: number, config: ResolvedConfig): 
 	)
 end
 
-local MathLayout = {}
-
 function MathLayout.layout(ast: AstNode, options: LayoutOptions?): Box
 	local config = resolveConfig(options)
-	return layoutNode(ast, config.fontSize, config)
+	return layoutNode(ast, config.fontSize, config, false)
 end
 
 -- The Font a FontSpec stands for. Renderers use it so they draw with the font that was measured.
 MathLayout.resolveFontFace = resolveFontFace
 
-function MathLayout.clearCache()
-	table.clear(boundsCache)
-end
+MathLayout.clearCache = clearDefaultCache
 
 return MathLayout
