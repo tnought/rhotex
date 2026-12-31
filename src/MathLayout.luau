@@ -90,7 +90,7 @@ local DEFAULT_SCRIPT_SCALE = 0.70
 local DEFAULT_ASCENT_RATIO = 0.78
 local DEFAULT_MATH_AXIS_RATIO = 0.25 -- the middle of + and = in the default font
 
-type AtomClass = "ord" | "op" | "bin" | "rel" | "open" | "close" | "punct"
+type AtomClass = "ord" | "op" | "bin" | "rel" | "open" | "close" | "punct" | "inner"
 
 local GLYPH_CLASSES: { [string]: AtomClass } = {
 	["+"] = "bin",
@@ -132,6 +132,37 @@ local GLYPH_CLASSES: { [string]: AtomClass } = {
 	["?"] = "close",
 	[","] = "punct",
 	[";"] = "punct",
+	["…"] = "inner", -- TeX's class for dots
+	["⋯"] = "inner",
+}
+
+-- TeX's table of gaps between two neighbours, first by the left one and then by the right one. In scripts only
+-- the "always" gaps stay, which are thin ones.
+local GAPS: { [string]: { [string]: "thin" | "wide" | "always" } } = {
+	ord = { op = "always", bin = "wide", rel = "wide", inner = "thin" },
+	op = { ord = "always", op = "always", rel = "wide", inner = "thin" },
+	bin = { ord = "wide", op = "wide", open = "wide", inner = "wide" },
+	rel = { ord = "wide", op = "wide", open = "wide", inner = "wide" },
+	open = {},
+	close = { op = "always", bin = "wide", rel = "wide", inner = "thin" },
+	punct = {
+		ord = "thin",
+		op = "thin",
+		rel = "thin",
+		open = "thin",
+		close = "thin",
+		punct = "thin",
+		inner = "thin",
+	},
+	inner = {
+		ord = "thin",
+		op = "always",
+		bin = "wide",
+		rel = "wide",
+		open = "thin",
+		punct = "thin",
+		inner = "thin",
+	},
 }
 
 local MathLayout = {}
@@ -226,8 +257,14 @@ local function fontSizeInPixels(size: number): number
 	return math.clamp(math.round(size), 1, 100)
 end
 
+-- The default stands in for an option that is left out, or that is NaN after a division by zero.
+local function numberOr(value: number?, default: number): number
+	return if value == nil or value ~= value then default else value
+end
+
 local function resolveConfig(options: LayoutOptions?): ResolvedConfig
-	local userFonts = if options then options.fonts else nil
+	local given: LayoutOptions = options or {}
+	local userFonts = given.fonts
 	local defaults: FontTable? = nil
 	local function getDefaults(): FontTable
 		if defaults == nil then
@@ -237,22 +274,20 @@ local function resolveConfig(options: LayoutOptions?): ResolvedConfig
 	end
 
 	return {
-		fontSize = fontSizeInPixels((options and options.fontSize) or DEFAULT_FONT_SIZE),
-		minFontSize = fontSizeInPixels((options and options.minFontSize) or DEFAULT_MIN_FONT_SIZE),
-		fracScale = if options and options.fracScale then options.fracScale else DEFAULT_FRAC_SCALE,
-		scriptScale = if options and options.scriptScale then options.scriptScale else DEFAULT_SCRIPT_SCALE,
-		ascentRatio = if options and options.ascentRatio then options.ascentRatio else DEFAULT_ASCENT_RATIO,
-		mathAxisRatio = if options and options.mathAxisRatio
-			then options.mathAxisRatio
-			else DEFAULT_MATH_AXIS_RATIO,
+		fontSize = fontSizeInPixels(numberOr(given.fontSize, DEFAULT_FONT_SIZE)),
+		minFontSize = fontSizeInPixels(numberOr(given.minFontSize, DEFAULT_MIN_FONT_SIZE)),
+		fracScale = numberOr(given.fracScale, DEFAULT_FRAC_SCALE),
+		scriptScale = numberOr(given.scriptScale, DEFAULT_SCRIPT_SCALE),
+		ascentRatio = numberOr(given.ascentRatio, DEFAULT_ASCENT_RATIO),
+		mathAxisRatio = numberOr(given.mathAxisRatio, DEFAULT_MATH_AXIS_RATIO),
 		fonts = {
 			normal = if userFonts and userFonts.normal then userFonts.normal else getDefaults().normal,
 			italic = if userFonts and userFonts.italic then userFonts.italic else getDefaults().italic,
 			op = if userFonts and userFonts.op then userFonts.op else getDefaults().op,
 			mono = if userFonts and userFonts.mono then userFonts.mono else getDefaults().mono,
 		},
-		measureText = if options and options.measureText then options.measureText else defaultRobloxMeasure,
-		measureFallback = if options then options.measureFallback else nil,
+		measureText = given.measureText or defaultRobloxMeasure,
+		measureFallback = given.measureFallback,
 	}
 end
 
@@ -294,10 +329,19 @@ local function layoutGlyph(node: MathParser.GlyphNode, fontSize: number, config:
 	}
 end
 
-local function layoutFallback(rawTex: string, reason: string, fontSize: number, config: ResolvedConfig): Box
+local function layoutFallback(
+	rawTex: string,
+	reason: string,
+	placeholder: string?,
+	fontSize: number,
+	config: ResolvedConfig
+): Box
 	local fontSpec = config.fonts.mono
 	-- One line, whatever the source looks like: a line break would make the label two lines tall.
-	local displayText = if rawTex ~= "" then (string.gsub(rawTex, "%s+", " ")) else "?"
+	local displayText = if placeholder
+		then placeholder
+		elseif rawTex ~= "" then (string.gsub(rawTex, "%s+", " "))
+		else "?"
 
 	local size: FallbackMetrics? = if config.measureFallback ~= nil
 		then config.measureFallback(rawTex, fontSize)
@@ -350,7 +394,7 @@ local function classifyRow(children: { AstNode }): { [number]: AtomClass? }
 			continue
 		end
 		local previous = classes[previousIndex]
-		if current == "bin" and previous ~= "ord" and previous ~= "close" then
+		if current == "bin" and previous ~= "ord" and previous ~= "close" and previous ~= "inner" then
 			current = "ord"
 		end
 		if previous == "bin" and (current == "rel" or current == "close" or current == "punct") then
@@ -366,25 +410,11 @@ local function classifyRow(children: { AstNode }): { [number]: AtomClass? }
 end
 
 local function atomGap(left: AtomClass, right: AtomClass, fontSize: number, inScript: boolean): number
-	if
-		(right == "op" and (left == "ord" or left == "op" or left == "close"))
-		or (left == "op" and right == "ord")
-		or (left == "punct" and not inScript)
-	then
-		return math.max(2, math.round(fontSize * 0.14))
-	end
-	if inScript then
+	local gap = GAPS[left][right]
+	if gap == nil or (inScript and gap ~= "always") then
 		return 0
 	end
-	local wide = math.max(2, math.round(fontSize * 0.2))
-	if left == "bin" or right == "bin" then
-		return wide
-	elseif left == "rel" then
-		return if right == "rel" or right == "close" or right == "punct" then 0 else wide
-	elseif right == "rel" and left ~= "open" then
-		return wide
-	end
-	return 0
+	return math.max(2, math.round(fontSize * (if gap == "wide" then 0.2 else 0.14)))
 end
 
 local function layoutRow(
@@ -614,12 +644,15 @@ layoutNode = function(node: AstNode, fontSize: number, config: ResolvedConfig, i
 	elseif node.kind == "Script" then
 		return layoutScript(node, fontSize, config, inScript)
 	elseif node.kind == "Fallback" then
-		return layoutFallback(node.rawTex, node.reason, fontSize, config)
+		return layoutFallback(node.rawTex, node.reason, nil, fontSize, config)
 	end
 
+	-- There are no rules for the other kinds yet. A placeholder stands in, and a custom renderer gets the source.
+	local placeholder = "[" .. node.kind .. "]"
 	return layoutFallback(
-		"[" .. node.kind .. "]",
+		node.rawTex or placeholder,
 		"Layout not yet implemented: " .. node.kind,
+		placeholder,
 		fontSize,
 		config
 	)

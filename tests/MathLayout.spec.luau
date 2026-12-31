@@ -203,6 +203,34 @@ checkGaps("x+\\quad =", { 0, 0, 5 })
 checkGaps("a+\\text{}", { 0, 0 })
 checkGaps("\\sin\\,(", { 0, 0 })
 
+for _, dots in { "\\cdots ", "\\ldots ", "\\dots ", "…" } do
+	checkGaps("a" .. dots .. "b", { 3, 3 })
+end
+
+-- TeX's whole table of gaps: one line for each left neighbour, one character for each right one. "w" is a wide gap
+-- and "t" a thin one, "T" is a thin one that stays in scripts, and "*" marks the pairs in which "+" is no operator.
+local neighbours = { "a", "\\sin ", "+", "=", "(", ")", ",", "\\cdots " }
+local spacing =
+	{ ".Tww...t", "TT*w...t", "ww**w**w", "ww*.w..w", "..*.....", ".Tww...t", "tt*ttttt", "tTwwt.tt" }
+for i, left in ipairs(neighbours) do
+	runTest("row: TeX's gaps after " .. left, function()
+		local function gapInside(row: Box): number
+			local children = childrenOf(row)
+			return children[3].x - children[2].x - children[2].width
+		end
+		for j, right in ipairs(neighbours) do
+			local gap = string.sub(spacing[i], j, j)
+			if gap ~= "*" then
+				-- The letters at the ends make "+" an operator.
+				local tex = "a" .. left .. right .. "a"
+				local script = childrenOf(layout("x^{" .. tex .. "}"))[2]
+				assertEq(gapInside(layout(tex)), if gap == "." then 0 elseif gap == "w" then 5 else 3, tex)
+				assertEq(gapInside(script), if gap == "T" then 2 else 0, tex .. " in a script")
+			end
+		end
+	end)
+end
+
 runTest("row: an explicit space adds its measured width to the binary gap", function()
 	local row = layout("a\\,+b")
 	local children = childrenOf(row)
@@ -277,6 +305,29 @@ runTest("size: nested scripts round at each step and stop at the minimum", funct
 	assertEq(childrenOf(outer)[1].payload.fontSize, 17, "first script")
 	assertEq(childrenOf(inner)[1].payload.fontSize, 12, "second script")
 	assertEq(childrenOf(inner)[2].payload.fontSize, 11, "third script")
+end)
+
+runTest("size: NaN counts as left out", function()
+	local nan = 0 / 0
+	local tex = "x^2+\\frac{a}{b_1}"
+	local plain = layout(tex)
+	local options: LayoutOptions = {
+		fontSize = nan,
+		minFontSize = nan,
+		fracScale = nan,
+		scriptScale = nan,
+		ascentRatio = nan,
+		mathAxisRatio = nan,
+	}
+	local function assertSame(box: Box, expected: Box)
+		for _, field in { "x", "y", "width", "ascent", "descent" } do
+			assertEq((box :: any)[field], (expected :: any)[field], field)
+		end
+		for i, child in ipairs(box.children or {}) do
+			assertSame(child, childrenOf(expected)[i])
+		end
+	end
+	assertSame(layout(tex, options), plain)
 end)
 
 local serif = "rbxasset://fonts/families/Merriweather.json"
@@ -424,6 +475,31 @@ checkGlyph("12", "12", "normal", 21)
 checkGlyph("x", "x", "italic", 11)
 checkGlyph("\\sin", "sin", "op", 32)
 
+runTest("fonts: letters are italic, the source of unsupported commands is monospaced", function()
+	local expectedFonts: { [string]: { string } } = {
+		["x"] = { serif, "Italic" },
+		["1"] = { serif, "Normal" },
+		["\\sin"] = { serif, "Normal" },
+		["\\foo"] = { mono, "Normal" },
+	}
+	for tex, expected in expectedFonts do
+		local font = MathLayout.resolveFontFace(layout(tex).payload.font)
+		assertEq(font.Family, expected[1], tex .. " family")
+		assertEq(font.Style.Name, expected[2], tex .. " style")
+		assertEq(font.Weight, Enum.FontWeight.Regular, tex .. " weight")
+	end
+	local custom: MathLayout.FontSpec = { family = serif }
+	assertEq(layout("\\foo", { fonts = { mono = custom } }).payload.font, custom, "fonts.mono")
+end)
+
+runTest("text: ascentRatio places the baseline of text, shown source and an empty row", function()
+	for _, tex in { "x", "\\foo", "" } do
+		local box = layout(tex, { fontSize = 20, ascentRatio = 0.6 })
+		assertEq(box.ascent, 12, "ascent of '" .. tex .. "'")
+		assertEq(box.descent, 8, "descent of '" .. tex .. "'")
+	end
+end)
+
 runTest("row: text, fraction and script share a baseline", function()
 	local row = layout("x\\frac{a}{b}y^2")
 	for i, box in ipairs(childrenOf(row)) do
@@ -485,6 +561,12 @@ runTest("frac: each nested rule is on its own math axis", function()
 	assertAxis(inner, 20)
 end)
 
+runTest("frac: mathAxisRatio sets the height of the rule", function()
+	local frac = layout("\\frac{a}{b}", { fontSize = 40, mathAxisRatio = 0.4 })
+	local rule = childrenOf(frac)[2]
+	assertEq(frac.ascent - (rule.y + rule.ascent / 2), 16, "rule centre above the baseline")
+end)
+
 runTest("frac: successive arguments shrink to the minimum", function()
 	local frac = layout("\\frac{1}{\\frac{2}{\\frac{3}{\\frac{4}{5}}}}", { minFontSize = 16 })
 	for _, size in { 20, 17, 16, 16 } do
@@ -522,6 +604,20 @@ runTest("script: an italic base shifts only the superscript and an upright base 
 	assertEq(upright[3].x - upright[1].width, 1, "upright sub")
 end)
 
+runTest("script: scripts keep a minimum distance from the baseline of a flat base", function()
+	local function flatBase(text: string, font: MathLayout.FontSpec, size: number): MathLayout.TextMetrics
+		return if text == "-" or text == "−"
+			then { width = 9, height = 1 }
+			else fakeMeasure(text, font, size)
+	end
+	local function drop(tex: string): number
+		local parts = childrenOf(layout(tex, { fontSize = 100, measureText = flatBase }))
+		return parts[2].y + parts[2].ascent - (parts[1].y + parts[1].ascent)
+	end
+	assertEq(drop("-^2"), -42, "superscript")
+	assertEq(drop("-_2"), 24, "subscript")
+end)
+
 for _, tex in { "x^2_3", "x^{\\frac{a}{b}}_{\\frac{c}{d}}" } do
 	runTest("script: minimum vertical gap in " .. tex, function()
 		local parts = childrenOf(layout(tex, { fontSize = 36 }))
@@ -529,6 +625,37 @@ for _, tex in { "x^2_3", "x^{\\frac{a}{b}}_{\\frac{c}{d}}" } do
 		assertTrue(sup.y + height(sup) + 4 <= sub.y, "four pixels between scripts")
 	end)
 end
+
+local placeholders: { [string]: string } = {
+	["\\sqrt{x+1}"] = "[Sqrt]",
+	["\\left(a\\right)"] = "[Delim]",
+	["\\sum_{i=1}^{n}"] = "[BigOp]",
+	["\\begin{pmatrix}1&2\\end{pmatrix}"] = "[Matrix]",
+}
+for tex, placeholder in placeholders do
+	runTest("fallback: " .. placeholder .. " is drawn, a custom renderer gets the source", function()
+		local asked: string? = nil
+		local box = layout(tex, {
+			measureFallback = function(rawTex: string)
+				asked = rawTex
+				return nil
+			end,
+		})
+		assertEq(box.kind, "Fallback", "kind")
+		assertEq(box.payload.text, placeholder, "text to draw")
+		assertEq(box.width, layout("\\text{" .. placeholder .. "}").width, "width of that text")
+		assertEq(box.payload.rawTex, tex, "rawTex")
+		assertEq(asked, tex, "source to measure")
+	end)
+end
+
+runTest("fallback: a tree made by hand needs no source", function()
+	local root: MathParser.AstNode =
+		{ kind = "Sqrt", body = { kind = "Glyph", text = "x", style = "italic" } }
+	local box = MathLayout.layout(root, { measureText = fakeMeasure })
+	assertEq(box.payload.text, "[Sqrt]", "text to draw")
+	assertEq(box.payload.rawTex, "[Sqrt]", "rawTex")
+end)
 
 runTest("fallback: unsupported commands sit on the row baseline", function()
 	local row = layout("\\frac12\\foo{z}")
