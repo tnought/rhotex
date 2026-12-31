@@ -225,6 +225,44 @@ runTest("custom Fallback receives raw TeX and aligns the measured image with its
 	end)
 end)
 
+runTest("custom Fallback receives the source of a construct that has no layout yet", function()
+	withRegistration("Fallback", function()
+		local sources: { string } = {}
+		RhoTeX.registerRenderer("Fallback", function(box: Box)
+			table.insert(sources, box.payload.rawTex)
+			return image()
+		end, measure)
+		RhoTeX.render(Instance.new("Frame"), "\\sqrt{x+1} + \\sum_{i=1}^n", options)
+		assertEq(table.concat(sources, " and "), "\\sqrt{x+1} and \\sum_{i=1}^n", "sources")
+	end)
+end)
+
+runTest("changes made while a font loads only reach later formulas", function()
+	withRegistration("Fallback", function()
+		local changing: RhoTeX.RenderOptions = {
+			color = color,
+			measureText = function(text: string, font: MathLayout.FontSpec, size: number)
+				coroutine.yield()
+				return fakeMeasure(text, font, size)
+			end,
+		}
+		local container = Instance.new("Frame")
+		RhoTeX.registerRenderer("Fallback", image, measure)
+		local rendering = coroutine.create(function()
+			RhoTeX.render(container, "x" .. raw, changing)
+		end)
+		assertTrue(coroutine.resume(rendering), "start")
+		assertEq(coroutine.status(rendering), "suspended", "status while the font loads")
+		changing.color = Color3.new(1, 1, 1)
+		RhoTeX.registerRenderer("Fallback", nil)
+		assertTrue(coroutine.resume(rendering), "finish")
+
+		local objects = container:GetChildren()[1]:GetChildren()
+		assertEq((objects[1] :: TextLabel).TextColor3, color, "color")
+		assertEq(objects[2].ClassName, "ImageLabel", "drawn by the renderer it was measured for")
+	end)
+end)
+
 runTest("per-call measurement overrides the registered measurement for that call only", function()
 	withRegistration("Fallback", function()
 		RhoTeX.registerRenderer("Fallback", image, measure)
@@ -328,6 +366,18 @@ runTest("returning nil leaves a box to the built-in renderer and its text size",
 		checkTextSize(boxes[2])
 		checkPlacement(boxes[2], objects[2] :: GuiObject)
 	end)
+end)
+
+runTest("returning nil gives every kind its own built-in drawing", function()
+	for kind in pairs(classes) do
+		withRegistration(kind, function()
+			RhoTeX.registerRenderer(kind, function()
+				return nil
+			end)
+			local view = RhoTeX.render(Instance.new("Frame"), "x + \\frac{a}{b} + \\foo", options)
+			checkTree(view.box, view.root)
+		end)
+	end
 end)
 
 runTest("returning nil for a kind without a built-in renderer names the kind", function()

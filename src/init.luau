@@ -32,6 +32,9 @@ end
 -- Draws `tex` in `container`. Broken TeX isn't an error: what could be read is drawn, and the rest is listed in
 -- the view's `errors`. The first call may yield for a moment while a font loads.
 function RhoTeX.render(container: Instance, tex: string, options: RenderOptions?): View
+	-- Read before measuring, which can yield: a change made meanwhile is for later formulas.
+	local color = if options and options.color then options.color else Color3.new(0, 0, 0)
+	local handlers = MathRenderer.getHandlers()
 	local result = MathParser.parse(tex, options)
 	local layoutOptions: MathLayout.LayoutOptions = options or {}
 	if fallbackMeasure and not layoutOptions.measureFallback then
@@ -39,8 +42,7 @@ function RhoTeX.render(container: Instance, tex: string, options: RenderOptions?
 		layoutOptions.measureFallback = fallbackMeasure
 	end
 	local box = MathLayout.layout(result.ast, layoutOptions)
-	local color = if options and options.color then options.color else Color3.new(0, 0, 0)
-	local root = MathRenderer.render(box, color)
+	local root = MathRenderer.render(box, color, handlers)
 	root.Parent = container
 	return { root = root, box = box, errors = result.errors, unmount = unmount }
 end

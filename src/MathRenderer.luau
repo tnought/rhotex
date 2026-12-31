@@ -61,16 +61,23 @@ local builtins: RendererRegistry = {
 	Rule = renderRule,
 	Group = renderGroup,
 }
-local handlers = table.clone(builtins)
+-- Never changed, only replaced: a formula that is being drawn keeps the handlers it started with.
+local currentHandlers = builtins
 local MathRenderer = {}
 
 -- Replaces the handler for a kind of box. nil puts the built-in one back.
 function MathRenderer.register(kind: string, handler: RenderHandler?)
-	handlers[kind] = handler or builtins[kind]
+	currentHandlers = table.clone(currentHandlers)
+	currentHandlers[kind] = handler or builtins[kind]
 end
 
--- Draws a box tree and returns its root, without a parent.
-function MathRenderer.render(box: Box, color: Color3): GuiObject
+function MathRenderer.getHandlers(): RendererRegistry
+	return currentHandlers
+end
+
+-- Draws a box tree and returns its root, without a parent. The current handlers are used if none are given.
+function MathRenderer.render(box: Box, color: Color3, registry: RendererRegistry?): GuiObject
+	local handlers = registry or currentHandlers
 	local context: RenderContext
 	local function renderBox(child: Box): GuiObject
 		local handler = handlers[child.kind]
