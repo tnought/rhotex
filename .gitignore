@@ -21,3 +21,20 @@ globalTypes.d.luau
 .idea/
 .DS_Store
 Thumbs.db
+
+# Secrets
+.env*
+*.pem
+*.key
+*credentials*
+client_secret*.json
+*token*.json
+.mcp.json
+*.mcp.json
+.mcp.local.json
+
+# Local working notes
+.planning/
+STATE.md
+CLAUDE.md
+AGENTS.md
