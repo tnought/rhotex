@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs Rokit, then every tool pinned in rokit.toml.
+      - uses: CompeyDev/setup-rokit@v0.2.1
+
+      - name: Format
+        run: stylua --check src tests scripts
+
+      - name: Lint
+        run: selene src tests
+
+      - name: Download Roblox type definitions
+        run: curl -sSfL -o globalTypes.d.luau https://luau-lsp.pages.dev/type-definitions/globalTypes.None.d.luau
+
+      - name: Strict types (new solver)
+        run: luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=true src tests
+
+      - name: Strict types (old solver)
+        run: luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=false src tests
+
+      - name: Tests
+        run: lune run scripts/test
+
+      - name: Build
+        run: |
+          mkdir -p build
+          rojo build default.project.json --output build/rhotex.rbxl
+          rojo build test.project.json --output build/rhotex-tests.rbxl

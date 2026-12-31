@@ -1,0 +1,17 @@
+{
+  "name": "rhotex-tests",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "RhoTeXDev": {
+        "$className": "Folder",
+        "src": {
+          "$path": "src"
+        },
+        "tests": {
+          "$path": "tests"
+        }
+      }
+    }
+  }
+}

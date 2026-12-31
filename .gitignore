@@ -1,0 +1,23 @@
+# Rojo and Studio build output
+/build/
+sourcemap.json
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+*.rbxl.lock
+*.rbxlx.lock
+
+# Downloaded Roblox type definitions
+globalTypes.d.luau
+
+# Wally packages
+/Packages/
+/ServerPackages/
+/DevPackages/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
