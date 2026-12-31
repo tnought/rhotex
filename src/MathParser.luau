@@ -121,7 +121,7 @@ local GREEK_AND_SYMBOLS: { [string]: { text: string, style: GlyphStyle } } = {
 	neq = { text = "≠", style = "normal" },
 	approx = { text = "≈", style = "normal" },
 	equiv = { text = "≡", style = "normal" },
-	sim = { text = "∼", style = "normal" },
+	sim = { text = "~", style = "normal" }, -- Roblox fonts have no U+223C
 	to = { text = "→", style = "normal" },
 	rightarrow = { text = "→", style = "normal" },
 	leftarrow = { text = "←", style = "normal" },
@@ -190,13 +190,14 @@ local MATRIX_DELIMS: { [string]: string } = {
 	Vmatrix = "‖‖",
 }
 
+-- In the default font a space is a quarter of an em, so \quad (one em) is four of them.
 local SPACE_COMMANDS: { [string]: string } = {
 	[" "] = " ",
 	[","] = " ",
 	[";"] = " ",
 	[":"] = " ",
-	quad = "  ",
-	qquad = "    ",
+	quad = "    ",
+	qquad = "        ",
 }
 
 local ESCAPED_LITERALS: { [string]: string } = {
@@ -228,6 +229,10 @@ local function tokenize(src: string, maxTokens: number, errors: { string }): { T
 		local ch = string.sub(src, i, i)
 
 		if ch == " " or ch == "\t" or ch == "\n" or ch == "\r" then
+			i += 1
+		elseif ch == "~" then
+			-- In LaTeX a typed ~ is a space. The tilde relation is \sim.
+			push("command", " ", i, i)
 			i += 1
 		elseif ch == "\\" then
 			local startPos = i
@@ -556,6 +561,10 @@ parseAtom = function(state: ParserState): AstNode
 			consume(state)
 		else
 			addError(state, string.format("Missing closing '}' for group at position %d", tok.pos))
+		end
+		if inner.kind == "Glyph" and inner.style ~= "italic" then
+			-- Braces turn off a symbol's spacing: 1{,}000 has no gap after the comma.
+			return { kind = "Row", children = { inner } }
 		end
 		return inner
 	elseif tok.kind == "command" then

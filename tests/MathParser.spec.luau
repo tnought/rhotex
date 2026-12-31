@@ -164,6 +164,34 @@ runTest("valid: unbraced arguments take one digit, as in LaTeX", function()
 	assertEq((braced.sup :: MathParser.GlyphNode).text, "10", "braces keep both digits")
 end)
 
+runTest("valid: \\quad is one em, \\qquad is two, and ~ is a space", function()
+	-- A space in the default font is a quarter of an em wide.
+	assertEq((MathParser.parse("\\quad").ast :: MathParser.GlyphNode).text, "    ", "quad")
+	assertEq((MathParser.parse("\\qquad").ast :: MathParser.GlyphNode).text, "        ", "qquad")
+
+	local children = (MathParser.parse("a~b").ast :: MathParser.RowNode).children
+	assertEq(#children, 3, "a, space, b")
+	assertEq((children[2] :: MathParser.GlyphNode).text, " ", "tie in math")
+	assertEq((MathParser.parse("\\text{a~b}").ast :: MathParser.GlyphNode).text, "a b", "tie in \\text")
+end)
+
+runTest("valid: \\sim uses a character that Roblox fonts have", function()
+	-- U+223C draws as a missing-character box in Roblox.
+	assertEq((MathParser.parse("\\sim").ast :: MathParser.GlyphNode).text, "~", "sim")
+end)
+
+runTest("valid: braces around a symbol are kept, because they turn off its spacing", function()
+	local children = (MathParser.parse("1{,}000").ast :: MathParser.RowNode).children
+	assertEq(#children, 3, "1, braced comma, 000")
+	assertEq(children[2].kind, "Row", "braced comma")
+	local inner = (children[2] :: MathParser.RowNode).children
+	assertEq(#inner, 1, "one symbol in the braces")
+	assertEq((inner[1] :: MathParser.GlyphNode).text, ",", "comma")
+
+	local script = MathParser.parse("{x}^2").ast :: MathParser.ScriptNode
+	assertEq(script.base.kind, "Glyph", "a braced letter is still an italic letter")
+end)
+
 runTest("malformed: trailing backslash", function()
 	assertTrue(#MathParser.parse("x + \\").errors >= 1, "expected trailing backslash error")
 end)

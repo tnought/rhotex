@@ -34,6 +34,16 @@ export type FontSpec = {
 
 export type MeasureFn = (text: string, font: FontSpec, fontSize: number) -> TextMetrics
 
+export type FallbackMetrics = {
+	width: number,
+	ascent: number,
+	descent: number,
+}
+
+-- Gives the size of whatever a custom renderer draws for unsupported TeX. Return nil to keep the size of
+-- the TeX source written out as text.
+export type MeasureFallbackFn = (rawTex: string, fontSize: number) -> FallbackMetrics?
+
 export type LayoutOptions = {
 	fontSize: number?,
 	minFontSize: number?,
@@ -48,6 +58,7 @@ export type LayoutOptions = {
 		mono: FontSpec?,
 	}?,
 	measureText: MeasureFn?,
+	measureFallback: MeasureFallbackFn?,
 }
 
 type FontTable = {
@@ -66,6 +77,7 @@ type ResolvedConfig = {
 	mathAxisRatio: number,
 	fonts: FontTable,
 	measureText: MeasureFn,
+	measureFallback: MeasureFallbackFn?,
 }
 
 local DEFAULT_FONT_SIZE = 24
@@ -73,7 +85,7 @@ local DEFAULT_MIN_FONT_SIZE = 8
 local DEFAULT_FRAC_SCALE = 0.85
 local DEFAULT_SCRIPT_SCALE = 0.70
 local DEFAULT_ASCENT_RATIO = 0.78
-local DEFAULT_MATH_AXIS_RATIO = 0.35
+local DEFAULT_MATH_AXIS_RATIO = 0.25 -- the middle of + and = in the default font
 
 local BINARY_RELATIONS: { [string]: boolean } = {
 	["+"] = true,
@@ -91,7 +103,7 @@ local BINARY_RELATIONS: { [string]: boolean } = {
 	["≠"] = true,
 	["≈"] = true,
 	["≡"] = true,
-	["∼"] = true,
+	["~"] = true,
 	["→"] = true,
 	["←"] = true,
 	["⇒"] = true,
@@ -113,10 +125,7 @@ local function resolveFontFace(spec: FontSpec): Font
 	if spec.fontFace ~= nil then
 		return spec.fontFace
 	end
-	local font =
-		Font.new(spec.family, spec.weight or Enum.FontWeight.Regular, spec.style or Enum.FontStyle.Normal)
-	spec.fontFace = font
-	return font
+	return Font.new(spec.family, spec.weight or Enum.FontWeight.Regular, spec.style or Enum.FontStyle.Normal)
 end
 
 local function makeCacheKey(text: string, spec: FontSpec, fontSize: number): string
@@ -209,6 +218,7 @@ local function resolveConfig(options: LayoutOptions?): ResolvedConfig
 			mono = if userFonts and userFonts.mono then userFonts.mono else getDefaults().mono,
 		},
 		measureText = if options and options.measureText then options.measureText else defaultRobloxMeasure,
+		measureFallback = if options then options.measureFallback else nil,
 	}
 end
 
@@ -252,19 +262,28 @@ end
 
 local function layoutFallback(rawTex: string, reason: string, fontSize: number, config: ResolvedConfig): Box
 	local fontSpec = config.fonts.mono
-	local displayText = if rawTex ~= "" then rawTex else "?"
-	local metrics = config.measureText(displayText, fontSpec, fontSize)
-	local ascent = math.round(metrics.height * config.ascentRatio)
-	local descent = math.max(0, metrics.height - ascent)
+	-- One line, whatever the source looks like: a line break would make the label two lines tall.
+	local displayText = if rawTex ~= "" then (string.gsub(rawTex, "%s+", " ")) else "?"
+
+	local size: FallbackMetrics? = if config.measureFallback ~= nil
+		then config.measureFallback(rawTex, fontSize)
+		else nil
+	if size == nil then
+		local metrics = config.measureText(displayText, fontSpec, fontSize)
+		local ascent = math.round(metrics.height * config.ascentRatio)
+		size = { width = metrics.width, ascent = ascent, descent = math.max(0, metrics.height - ascent) }
+	end
+	local resolved = size :: FallbackMetrics
 
 	return {
 		kind = "Fallback",
 		x = 0,
 		y = 0,
-		width = metrics.width,
-		ascent = ascent,
-		descent = descent,
+		width = resolved.width,
+		ascent = resolved.ascent,
+		descent = resolved.descent,
 		payload = {
+			text = displayText,
 			rawTex = rawTex,
 			reason = reason,
 			font = fontSpec,
@@ -513,6 +532,9 @@ function MathLayout.layout(ast: AstNode, options: LayoutOptions?): Box
 	local config = resolveConfig(options)
 	return layoutNode(ast, config.fontSize, config)
 end
+
+-- The Font a FontSpec stands for. Renderers use it so they draw with the font that was measured.
+MathLayout.resolveFontFace = resolveFontFace
 
 function MathLayout.clearCache()
 	table.clear(boundsCache)
