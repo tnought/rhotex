@@ -27,8 +27,8 @@ RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure: MeasureF
 ### Rules and lifecycle
 
 - **Built-in box kinds:** `"Text"`, `"Rule"`, `"Path"`, `"Group"`, and `"Fallback"` (unsupported TeX). Any other name raises an error, here and in `options.renderers`.
-  - `"Rule"` is every straight line: fraction bars, the bar of a root, the line under `⊆` and `⊇`, and brackets made of straight lines (tall `[ ]`, `| |` and `‖ ‖`, and `⌊ ⌋ ⌈ ⌉` at any size).
-  - `"Path"` is every other shape: root signs, the other tall brackets, the tall slash, `⟨ ⟩` at any size, and the ring of `\oint`.
+  - `"Rule"` is every straight line: fraction bars, the bar of a root, and brackets made of straight lines (tall `[ ]`, `| |` and `‖ ‖`, and `⌊ ⌋ ⌈ ⌉` at any size).
+  - `"Path"` is every other shape: root signs, the other tall brackets, the tall slash, and `⟨ ⟩` at any size.
 - **Reserved kind:** `MathLayout.BoxKind` also has `"SliceGlyph"`. Layout doesn't emit it, and there is no built-in handler for it.
 - **One active handler per kind:** Registering a new handler replaces the previous one globally for all future `RhoTeX.render` calls.
   - Don't register a handler for one formula and remove it again afterwards. `RhoTeX.render` can wait for a font, and every formula drawn meanwhile would get the handler too. Use `options.renderers` instead.
@@ -49,12 +49,24 @@ Every `Box` has `kind`, `x`, `y`, `width`, `ascent`, `descent`, `payload`, and o
 
 | `box.kind` | `box.payload` fields | `box.children` |
 | --- | --- | --- |
-| `"Text"` | `text: string`, `style: GlyphStyle`, `font: FontSpec`, `fontSize: number` | `nil` |
+| `"Text"` | `text: string`, `style: GlyphStyle`, `font: FontSpec`, `fontSize: number`, and `stroke: number` on thin signs that should look heavier | `nil` |
 | `"Rule"` | `thickness: number` | `nil` |
-| `"Group"` | `ruleY: number` on fractions with a bar; `text: string` on brackets made of straight lines (the character they stand for); empty table `{}` otherwise | `{ Box }` |
+| `"Group"` | `ruleY: number` on fractions with a bar; `text: string` on signs, primes, and brackets made of straight lines (the character they stand for); empty table `{}` otherwise | `{ Box }` |
 | `"Fallback"` | `text: string`, `rawTex: string`, `reason: string`, `font: FontSpec`, `fontSize: number` | `nil` |
-| `"Path"` | `points: { MathShapes.Point }` (pixels inside the box), `thickness: number`, `text: string` (the character the shape stands for, such as `√`, or `""` for the ring of `\oint`, whose integral sign is a `"Text"` box) | `nil` |
+| `"Path"` | `lines: { MathShapes.Line }` (each has its `points`, in pixels inside the box, and a `thickness`), `text: string` (the character the lines stand for, such as `√`) | `nil` |
 | `"SliceGlyph"` (reserved) | Not emitted by layout | — |
+
+A sign such as `+` or `\sum` is a `"Group"` with its `"Text"` labels inside.
+They are often larger than the group, because fonts leave room around a sign, and some fonts have its shape under another character.
+So read the sign from the group's `payload.text`.
+
+On a `SurfaceGui`, or with a larger [`lineThickness`](configuration.md#render-options), the labels of signs made of thin lines also have a `stroke`, in pixels.
+The built-in handler gives them a `UIStroke` of that thickness in the formula's color, so that they don't fade before the letters do.
+
+A curved bracket is one line, and a root is two: the whole sign, and a heavier line where it goes down.
+
+Large signs can have a `fontSize` above 100, but Roblox draws no text that large.
+A `"Text"` handler therefore gets a box of at most 100 pixels, and RhoTeX enlarges what it returns, together with any outline on it.
 
 Roots, `\left...\right`, big operators and matrices used to arrive here as `Fallback` boxes.
 RhoTeX draws them itself now, so a custom `Fallback` handler only receives commands and environments that aren't supported, and groups nested too deeply.
@@ -130,6 +142,9 @@ The handler draws every straight line of the formula.
 In `\sqrt{\frac{a}{b}}` it also colors the bar of the root, while the sign itself keeps `options.color`.
 Tall brackets made of straight lines are colored too, with three lines for each `[`.
 
+Unlike the built-in handler, this one doesn't keep a bar at least a pixel thick when a `UIScale` makes the formula smaller, and Roblox leaves out thinner ones in some places.
+If that can happen in your game, use a larger [`lineThickness`](configuration.md#render-options).
+
 ## Example: outlined `"Text"` glyphs for 3D `BillboardGui` readability
 
 Use `MathLayout.resolveFontFace(box.payload.font)` when replacing `"Text"` so the rendered `Font` matches the font `MathLayout` measured, and keep `AutoLocalize = false`:
@@ -165,10 +180,50 @@ end
 
 Pass it as `renderers = { Text = makeOutlinedText(Color3.new(0, 0, 0), 2) }`.
 
-`UIStroke` outlines text only.
-Roots, tall brackets and fraction bars are shapes, so give them an outline of their own through `"Path"` and `"Rule"` handlers if a formula has any.
-
 Full runnable versions: [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) and [`examples/WorldChalkboard.luau`](../examples/WorldChalkboard.luau).
+
+## Outlines and gradients for a whole formula
+
+`UIStroke` and `UIGradient` don't treat everything in a formula alike:
+
+| | Text | Fraction bars and straight brackets (`"Rule"`) | Roots and curved brackets (`"Path"`) |
+| --- | --- | --- | --- |
+| `UIStroke` | outlines each letter | outlines each line | no effect in the `Path2D`, and a box around its frame |
+| `UIGradient` | works | works | works in the `Path2D`, but not in its frame |
+
+**An outline:** a `Path2D` gets one from a thicker copy of itself below it.
+So does a label that has a `UIStroke` already, such as a thin sign on a `SurfaceGui`, because Roblox draws only one for each label.
+Call this helper after the formula has its final scale, because the copies keep their thickness:
+
+```luau
+local function addOutline(view: RhoTeX.View, color: Color3, thickness: number)
+	local objects = view.root:GetDescendants()
+	table.insert(objects, view.root)
+	for _, object in ipairs(objects) do
+		if object:IsA("Path2D") then
+			local below = object:Clone()
+			below.Color3 = color
+			below.Thickness += 2 * thickness
+			below.ZIndex -= 1
+			below.Parent = object.Parent
+		elseif object:IsA("TextLabel") and object:FindFirstChildOfClass("UIStroke") then
+			local below = object:Clone()
+			local stroke = below:FindFirstChildOfClass("UIStroke") :: UIStroke
+			below.TextColor3, stroke.Color = color, color
+			stroke.Thickness += thickness
+			below.ZIndex -= 1
+			below.Parent = object.Parent
+		elseif object:IsA("TextLabel") or (object:IsA("Frame") and object.BackgroundTransparency == 0) then
+			local stroke = Instance.new("UIStroke")
+			stroke.Color = color
+			stroke.Thickness = thickness
+			stroke.Parent = object
+		end
+	end
+end
+```
+
+**One gradient across the formula:** draw it white in a `CanvasGroup`, as for [fading](getting-started.md#fading), and put the `UIGradient` in the group.
 
 ## Plugging in an `EditableImage` renderer (Option B seam)
 

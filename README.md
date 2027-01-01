@@ -11,6 +11,7 @@ LaTeX math, drawn natively in Roblox.
 
 RhoTeX covers a subset of LaTeX and is written in strict Luau.
 It uses ordinary Roblox UI objects (`TextLabel`, `Frame` and `Path2D`) with no `EditableImage` dependency, so it requires no Mesh / Image API access.
+Each sign comes from the Roblox font that draws it most like LaTeX ([list and download sizes](docs/configuration.md#which-font-draws-each-sign)).
 
 ![Six formulas drawn by RhoTeX in Roblox Studio](docs/example.png)
 
@@ -109,8 +110,8 @@ Open `rhotex-examples.rbxlx` in Studio and press Play. See [Examples](docs/examp
 | [Getting started](docs/getting-started.md) | Installation, containers, client vs server rendering, scaling, and baseline alignment |
 | [Examples](docs/examples.md) | Runnable `--!strict` scripts in [`examples/`](examples/), practical UI recipes, and the Studio showcase place (`examples.project.json`) |
 | [LaTeX support](docs/latex-support.md) | Every supported command, TeX spacing rules, fallbacks, and broken input |
-| [Configuration](docs/configuration.md) | Every render option, `FontSpec` and `Font.fromId`, digit fonts, and custom text measurement |
-| [Custom renderers](docs/custom-renderers.md) | `options.renderers`, `RhoTeX.registerRenderer`, `Box` payloads, the `\coin` example, and `EditableImage` integration |
+| [Configuration](docs/configuration.md) | Every render option, which font draws each sign, `FontSpec` and `Font.fromId`, and custom text measurement |
+| [Custom renderers](docs/custom-renderers.md) | `options.renderers`, `RhoTeX.registerRenderer`, `Box` payloads, the `\coin` example, outlines and gradients, and `EditableImage` integration |
 | [Player input safety](docs/player-input-safety.md) | Roblox `TextService:FilterStringAsync()` rules, rate limiting, and a complete server script |
 | [API reference](docs/api-reference.md) | Public functions and strict Luau types across `RhoTeX`, `MathParser`, `MathLayout`, `MathRenderer`, and `MathShapes` |
 | [Architecture and contributing](docs/architecture-and-contributing.md) | Three-layer pipeline, how each kind of node is drawn, Lune/Studio tests, and CI checks |

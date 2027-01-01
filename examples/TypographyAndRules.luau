@@ -111,7 +111,7 @@ function TypographyAndRules.mount(container: Instance): () -> ()
 
 	local ink = Color3.fromRGB(242, 245, 252)
 
-	addCard(1, "Default fonts: Merriweather letters with Guru digits", function(stage)
+	addCard(1, "Default fonts: Merriweather letters, Guru digits, and a font for each sign", function(stage)
 		return RhoTeX.render(stage, [[c = 299{,}792{,}458\;\mathrm{m/s}]], {
 			fontSize = 32,
 			color = ink,

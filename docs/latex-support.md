@@ -14,7 +14,10 @@ It lays out and draws every command listed here, and shows [anything else](#unsu
 
 ### Greek letters
 
-Greek letters are drawn in `fonts.symbol`, whose default (Guru) has no italic, so all of them stand upright.
+As in LaTeX, lowercase letters slant like other variables and uppercase ones stand upright.
+Inside `\mathrm` and `\text`, all of them stand upright.
+You can also type the letters themselves, such as `μ` for `\mu`.
+No serif font in Roblox has slanted Greek letters, so the lowercase ones have no serifs.
 
 - **Lowercase:** `\alpha` `α`, `\beta` `β`, `\gamma` `γ`, `\delta` `δ`, `\epsilon` `ϵ`, `\varepsilon` `ε`, `\zeta` `ζ`, `\eta` `η`, `\theta` `θ`, `\vartheta` `ϑ`, `\iota` `ι`, `\kappa` `κ`, `\lambda` `λ`, `\mu` `μ`, `\nu` `ν`, `\xi` `ξ`, `\pi` `π`, `\rho` `ρ`, `\sigma` `σ`, `\tau` `τ`, `\upsilon` `υ`, `\phi` `ϕ`, `\varphi` `φ`, `\chi` `χ`, `\psi` `ψ`, `\omega` `ω`.
 - **Uppercase:** `\Gamma` `Γ`, `\Delta` `Δ`, `\Theta` `Θ`, `\Lambda` `Λ`, `\Xi` `Ξ`, `\Pi` `Π`, `\Sigma` `Σ`, `\Phi` `Φ`, `\Psi` `Ψ`, `\Omega` `Ω`.
@@ -56,7 +59,6 @@ Greek letters are drawn in `fonts.symbol`, whose default (Guru) has no italic, s
 - **Functions that take a subscript below them,** by the same rule: `\lim`, `\limsup`, `\liminf`, `\max`, `\min`, `\sup`, `\inf`, `\det`, `\gcd`, `\Pr` and `\operatorname*{name}`.
 - **Choosing yourself:** `\limits` or `\nolimits` right after an operator, as in `\int\limits_a^b`. `\displaystyle` and `\textstyle` choose for the rest of their group.
 - **A power of a whole sum:** braces end an operator, so the 2 in `{\sum_i x_i}^2` isn't one of its limits.
-- **Size limit:** Roblox draws text up to 100 pixels tall. So in a formula of its own, `\sum` and `\prod` stop growing at `fontSize = 53`, and integrals, `\bigcup` and `\bigcap` at `42`.
 
 ### Matrices and cases
 

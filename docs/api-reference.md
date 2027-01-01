@@ -218,6 +218,7 @@ export type LayoutOptions = {
 	scriptScale: number?,
 	ascentRatio: number?,
 	mathAxisRatio: number?,
+	lineThickness: number?,
 	fonts: Fonts?,
 	measureText: MeasureFn?,
 	measureFallback: MeasureFallbackFn?,
@@ -259,10 +260,12 @@ export type RendererRegistry = { [string]: RenderHandler }
 
 ## `MathShapes` (`src/MathShapes.luau`)
 
-The outlines of root signs and tall brackets, as pure geometry without any Roblox objects.
-A `"Path"` box carries them in `box.payload.points`:
+The lines of root signs and tall brackets, as pure geometry without any Roblox objects.
+A `"Path"` box carries them in `box.payload.lines`:
 
 ```luau
+export type Line = { points: { Point }, thickness: number }
+
 export type Point = {
 	x: number, -- pixels inside the box
 	y: number,

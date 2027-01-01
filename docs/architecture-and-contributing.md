@@ -16,8 +16,9 @@ TeX string
 
 - **`src/MathParser.luau` (Layer 1):** Tokenizer and recursive-descent parser. Produces `AstNode` values and collects non-fatal errors with byte positions. Uses only standard Luau and `utf8` so it runs identically in Studio, Lune, and standalone Luau.
 - **`src/MathLayout.luau` (Layer 2):** Converts AST nodes into pixel-space `Box` trees using TeX atom spacing classes, fraction/script scaling rules, and cached `TextService:GetTextBoundsAsync()` measurements (or an injected `measureText` mock in tests).
-- **`src/MathShapes.luau` (part of Layer 2):** Outlines of root signs, tall brackets, and the ring of `\oint`, as `Path2D` points in pixels. Pure geometry.
-- **`src/MathRenderer.luau` (Layer 3):** Maps each `Box` kind through a handler registry (`Text`, `Rule`, `Group`, `Path`, `Fallback`) to Roblox `GuiObject` instances and stamps `Position` and `Size` from layout coordinates.
+- **`src/MathShapes.luau` (part of Layer 2):** Outlines of root signs and tall brackets, as `Path2D` points in pixels. Pure geometry.
+- **`src/MathSigns.luau` (part of Layer 2):** Which font draws each sign, how large, and where. Pure data.
+- **`src/MathRenderer.luau` (Layer 3):** Maps each `Box` kind through a handler registry (`Text`, `Rule`, `Group`, `Path`, `Fallback`) to Roblox `GuiObject` instances and stamps `Position` and `Size` from layout coordinates. Enlarges signs above 100 pixels with a `UIScale`, because Roblox draws no larger text. Keeps every line at least a pixel thick, and makes up for `Path2D` lines coming out thinner on a screen, and a pixel wider in the 3D world, than asked.
 - **`src/init.luau` (Public facade):** Exposes `RhoTeX.render`, `RhoTeX.registerRenderer`, and the public type re-exports.
 
 ### Why standard UI objects first (Option A)
@@ -32,17 +33,24 @@ RhoTeX uses standard Roblox UI (`TextLabel`, `Frame`, and `Path2D`) rather than 
 
 `layoutNode` in `src/MathLayout.luau` has one rule for each kind of node:
 
-- **Roots:** an outline from `MathShapes.root`, and a rule as the bar.
+- **Roots:** two lines from `MathShapes.root`, the sign and its heavier stroke, and a rule as the bar.
 - **Brackets:** the font's own bracket if what it holds is no taller than a line of text. Above that, rules for the straight ones and an outline from `MathShapes.bracket` for the others. `⟨ ⟩ ⌊ ⌋ ⌈ ⌉` are always shapes, because Roblox finds no font for them.
-- **Big operators:** Guru's sign at a larger size. `\oint` gets a ring from `MathShapes.ring`, and `\bigcup` and `\bigcap` are large `∪` and `∩`.
+- **Signs:** one or more labels, whose font, size and place are in `MathSigns.signs`. If the caller gives a `normal` or `symbol` font, signs are text in that font instead.
+- **Big operators:** the same with `MathSigns.operators`. `\iint` and `\iiint` are several `∫`, and `\oint` is one with a ring from Guru.
 - **Matrices:** a grid whose rows share a baseline, in the same brackets.
 - **Primes:** the `'` of `fonts.italic`, about as large as the text, so that they lean like the letters.
-- **Signs that neither default font has** (`⋯`, `⋮`, `⋱`, `⊆`, `⊇`, `≪` and `≫`) are put together from ones they do have.
+- **Signs that many fonts lack** (`⋯`, `⋮`, `⋱`, `⊆`, `⊇`, `≪` and `≫`) are put together from ones they do have, if the caller gives the font. `⋮` and `⋱` always are.
 
 To add a kind of node, give it a type and a parsing rule in `MathParser`, a rule in `layoutNode`, and a formula in the list `everything` in `tests/MathLayout.spec.luau`, which checks it at seven text sizes from 1 to 100.
 
-To add a symbol, give `MathParser` its command in `GREEK_AND_SYMBOLS`, and add the sign to the list of the font that draws it in `MathLayout`: `SYMBOLS` for Guru, or `SERIF_SIGNS` for Merriweather.
+To add a symbol:
+
+1. Give `MathParser` its command in `GREEK_AND_SYMBOLS`.
+2. Add a row to `MathSigns` with the font that draws it most like LaTeX. The row says how large the label is, where the middle of the ink is in it, and how much room the sign takes. Its group says whether the sign is level with fraction bars, stands on the line, or is as heavy as a letter.
+3. Add the sign to the list of the font that draws it inside a word, in `MathLayout`: `SYMBOLS` for Guru, or `SERIF_SIGNS` for Merriweather.
+
 Look into the font file first to see that the sign is there: the specs only know the lists, and Roblox draws a missing sign in another font without a warning.
+Take the numbers of a row from the file too, and then look at the sign in Studio at several sizes.
 
 `MathLayout.BoxKind` still reserves `"SliceGlyph"` for 9-sliced images, which would need uploaded assets.
 
