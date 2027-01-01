@@ -1,7 +1,18 @@
 # API reference
 
 All modules use `--!strict` Luau and are checked under both Luau type solvers.
-Most callers only need the top-level `RhoTeX` module (`src/init.luau`); the lower-level modules (`MathParser`, `MathLayout`, `MathRenderer`, `MathShapes`) are available as children of `ReplicatedStorage.RhoTeX`.
+Callers need only the top-level `RhoTeX` module (`src/init.luau`).
+The modules behind it (`MathParser`, `MathLayout`, `MathRenderer`, `MathShapes`, `MathSigns`) are described further down for those who read or change the source.
+
+## Versions and what is stable
+
+The stable API is what this page lists under `RhoTeX`: its four functions, its exported types, and the `payload` fields in the table of [Custom renderers](custom-renderers.md#box-and-payload-contract).
+The exported types count by the fields that these pages document, whichever module defines them.
+Within one minor line (every `0.1.x`) the stable API doesn't break: a patch release (`0.1.0` to `0.1.1`) only fixes.
+Until `1.0.0`, the next minor version (`0.2.0`) may change it, and the [changelog](../CHANGELOG.md) says how.
+Everything else is internal and can change in any release: requiring the other modules directly, their functions and types, the kinds of node in the syntax tree, and the wording of the strings in `errors`.
+New commands arrive in minor versions.
+A command that is drawn as its source today may then be drawn properly, and a custom `Fallback` handler stops receiving it.
 
 ## `RhoTeX` (`src/init.luau`)
 
@@ -30,6 +41,11 @@ export type RenderOptions = MathLayout.LayoutOptions & MathParser.ParseOptions &
 	renderers: Renderers?, -- for this formula only, instead of the registered ones
 }
 
+export type Layout = {
+	box: Box,
+	errors: { string },
+}
+
 export type View = {
 	root: GuiObject,
 	box: Box,
@@ -46,7 +62,7 @@ function RhoTeX.render(container: Instance, tex: string, options: RenderOptions?
 
 Parses `tex`, lays out the AST, renders the box tree into Roblox `GuiObject` instances, parents the root `GuiObject` to `container`, and returns a `View`.
 
-- Never throws on malformed LaTeX; issues are returned in `view.errors`.
+- Never throws on malformed LaTeX while the limits `maxDepth` and `maxTokens` are on (see [Configuration](configuration.md)); issues are returned in `view.errors`.
 - May yield whenever the default `TextService` measurer meets a text whose width isn't cached, and for longest while a font loads.
 - Snapshots `options.color` and active renderer handlers before layout begins.
 - Draws each kind of box with its handler in `options.renderers` if supplied; otherwise with the one registered with `RhoTeX.registerRenderer`, or the built-in one.
@@ -65,9 +81,49 @@ To change the look of one formula only, use `options.renderers`.
 - Pass `handler = nil` to restore the built-in handler (and clear the registered `Fallback` measurer when `kind == "Fallback"`).
 - Only `kind == "Fallback"` accepts `measure`; passing `measure` for any other kind raises `"Only Fallback accepts a measure function"`.
 - Registering a new `"Fallback"` handler with `measure == nil` clears any previously registered `"Fallback"` measurer.
-- Raises an error for an unknown kind, such as `"text"` instead of `"Text"`. For boxes of your own, which a `"Group"` handler can draw with `context.renderBox`, use `MathRenderer.register`.
+- Raises an error for an unknown kind, such as `"text"` instead of `"Text"`. A kind of your own isn't part of the stable API.
+
+### `RhoTeX.layout`
+
+```luau
+function RhoTeX.layout(tex: string, options: RenderOptions?): Layout
+```
+
+Parses `tex` and lays it out, and draws nothing: it makes no UI object and calls no handler.
+It gives the `box` and the `errors` that `RhoTeX.render` gives for the same `tex` and `options`.
+One difference: on a `SurfaceGui`, `render` makes lines thicker unless `options.lineThickness` is set, and `layout` has no container to look at.
+Pass `lineThickness = 0.06` for the box of a formula there.
+
+- Use it to check a formula before showing it, to read its size, or to walk its boxes, for the text that players will read for example.
+- `errors` lists what the parser couldn't read, and where the formula went over a limit. A command that isn't supported isn't listed: it is a box whose `kind` is `"Fallback"`, with its source in `payload.rawTex`. [Broken input](latex-support.md#broken-input-and-viewerrors) has the rule and its exceptions.
+- Measures text as `render` does, with `TextService` unless `options.measureText` is given, so it may yield.
+- Sizes a `Fallback` box as `render` does: with `options.measureFallback`, or else with the measurer registered with `RhoTeX.registerRenderer("Fallback", ...)`, which a `Fallback` handler in `options.renderers` switches off. Give a `measureFallback` that returns `nil` for a size that doesn't depend on what the game registered.
+- Doesn't use `options.color`.
+
+```luau
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RhoTeX = require(ReplicatedStorage.RhoTeX)
+
+local function checkSyntax(tex: string): (boolean, { string })
+	local result = RhoTeX.layout(tex, { maxDepth = 12, maxTokens = 256 })
+	return #result.errors == 0, result.errors
+end
+```
+
+See [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau) for a check that also lists every part that would be drawn as source code, and for a size estimate that never waits for a font.
+
+### `RhoTeX.resolveFontFace`
+
+```luau
+function RhoTeX.resolveFontFace(spec: FontSpec): Font
+```
+
+Gives the Roblox `Font` that RhoTeX measured a `FontSpec` with.
+A `"Text"` or `"Fallback"` handler of your own sets it as the `FontFace` of its label, from `box.payload.font`, so that the text is as wide as its box.
 
 ---
+
+The modules from here on are internal: see [Versions and what is stable](#versions-and-what-is-stable).
 
 ## `MathParser` (`src/MathParser.luau`)
 
@@ -145,17 +201,7 @@ function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
 
 Tokenizes and parses `tex` into an `AstNode` tree plus a list of human-readable error strings with 1-based byte positions.
 
-```luau
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local MathParser = require(ReplicatedStorage.RhoTeX.MathParser)
-
-local function checkSyntax(tex: string): (boolean, { string })
-	local result = MathParser.parse(tex, { maxDepth = 12, maxTokens = 256 })
-	return #result.errors == 0, result.errors
-end
-```
-
-See [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau) for a check that lists a formula's errors and every part that would be drawn as source code, and for an offline size estimate with `MathLayout.layout`.
+Code outside RhoTeX calls [`RhoTeX.layout`](#rhotexlayout), which gives the same `errors`.
 
 ---
 
@@ -166,7 +212,7 @@ Turns an `AstNode` tree into a pixel-coordinate `Box` tree.
 ### Exported types
 
 ```luau
-export type BoxKind = "Group" | "Text" | "Rule" | "SliceGlyph" | "Path" | "Fallback"
+export type BoxKind = "Group" | "Text" | "Rule" | "Path" | "Fallback"
 
 export type Box = {
 	kind: BoxKind,
@@ -227,7 +273,7 @@ export type LayoutOptions = {
 
 ### Functions
 
-- `MathLayout.layout(ast: AstNode, options: LayoutOptions?): Box` — Computes coordinates (`x`, `y`, `width`, `ascent`, `descent`) for every box in the AST. It has a rule for every kind of node. `Fallback` nodes, which show their source code, are left for commands and environments that aren't supported and for groups nested too deeply.
+- `MathLayout.layout(ast: AstNode, options: LayoutOptions?): Box` — Computes coordinates (`x`, `y`, `width`, `ascent`, `descent`) for every box in the AST. It has a rule for every kind of node. `Fallback` nodes, which show their source code, are left for commands and environments that aren't supported, for groups nested too deeply, and for a `\begin` without a name.
 - `MathLayout.resolveFontFace(spec: FontSpec): Font` — Returns `spec.fontFace` when set, otherwise builds `Font.new(spec.family, spec.weight or Enum.FontWeight.Regular, spec.style or Enum.FontStyle.Normal)`.
 - `MathLayout.newCachedMeasure(measure: RawMeasureFn, mayChange: ((text: string, font: Font) -> boolean)?): (MeasureFn, () -> ())` — Wraps a `RawMeasureFn` with a `4096`-entry cache and returns `(cachedMeasure, clearCache)`. Failed (`nil`) measurements fall back to `{ width = math.ceil(utf8Len * fontSize * 55 / 100), height = fontSize }` without caching. A width for which `mayChange(text, font)` returns `true` is used once and measured again next time; the built-in measurer says so for text with a sign that the font may lack (see [Configuration](configuration.md#text-measurement-and-caching)).
 - `MathLayout.clearCache(): ()` — Clears the built-in `TextService` measurement cache.
@@ -275,3 +321,8 @@ export type Point = {
 	outY: number,
 }
 ```
+
+## `MathSigns` (`src/MathSigns.luau`)
+
+Which font draws each sign, how large and where, as plain numbers that `MathLayout` turns into labels.
+It has no function to call.

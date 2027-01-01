@@ -1,9 +1,12 @@
 # Configuration
 
-Pass an options table as the third argument to `RhoTeX.render(container, tex, options)`.
+Pass an options table as the third argument to `RhoTeX.render(container, tex, options)`, or as the second to `RhoTeX.layout(tex, options)`.
 Every field is optional.
+In strict code, a table that you keep in a variable needs its type, as in `local options: RhoTeX.RenderOptions = { fontSize = 30 }`, because Luau's new type solver refuses it otherwise.
+A table written in the call needs none.
 Numeric options that are omitted or `NaN` fall back to their defaults.
 So do infinite ones, except that `math.huge` switches off the limits `maxDepth` and `maxTokens`.
+Formulas that players type must never go without these limits: with both off, a formula with thousands of nested groups raises a stack overflow.
 
 ## Render options
 
@@ -38,12 +41,12 @@ export type FontSpec = {
 ```
 
 - `normal` draws `\text`, `\mathrm`, brackets, and punctuation. If you set it, it also draws the signs `+ − = < > ± × ÷ · * ≤ ≥ ≠ ≪ ≫ ≈ → ← ↔ ↑ ↓ ∞ ∂ ∅ ¬ ℓ … ⋯`.
-- `italic` draws the letters typed in math.
+- `italic` draws the letters typed in math, and primes.
 - `op` draws function names (`\sin`, `\lim`, `\operatorname{...}`).
 - `digit` draws numbers. If you set `normal` but not `digit`, numbers follow your `normal` font.
-- `symbol` draws Greek letters and signs inside words, such as the `μ` in `\mathrm{\mu m}`. If you set it, it also draws all other Greek letters, and the signs that most text fonts lack, such as `∈`, `∪`, `⇒` and `∼`.
+- `symbol` draws, inside words, what most text fonts lack: Greek letters, such as the `μ` in `\mathrm{\mu m}`, and signs such as `∈`, `∪`, `⇒` and `∼`. If you set it, it also draws them everywhere else in the formula.
 - `mono` draws commands that RhoTeX doesn't support, as their source code.
-- When `fontFace` is provided, `MathLayout.resolveFontFace` returns it directly and ignores `family`, `weight`, and `style`. Use `fontFace = Font.fromId(...)` to pass Creator Store fonts (keep `family` set to a string to satisfy `--!strict`, for example `family = ""`).
+- When `fontFace` is provided, `RhoTeX.resolveFontFace` returns it directly and ignores `family`, `weight`, and `style`. Use `fontFace = Font.fromId(...)` to pass Creator Store fonts (keep `family` set to a string to satisfy `--!strict`, for example `family = ""`).
 
 ## Which font draws each sign
 
@@ -53,7 +56,7 @@ So RhoTeX draws each sign in the font that comes closest, and at the size it has
 | Font | What it draws | Download |
 | --- | --- | --- |
 | Merriweather Light and Light Italic | letters, brackets, `Δ Ω ∞` | 0.3 MB |
-| Guru | digits, and signs inside words | comes with Roblox |
+| Guru | digits, and inside words the Greek letters and signs that most text fonts lack | comes with Roblox |
 | Playfair Display | `+ − = < > ≤ ≥ ≠ ≪ ≫ ± ∓ ÷ · •` | 0.2 MB |
 | Source Sans Pro Light and Italic | `× ∘ ∖ ∼ ∣ … ⋯ ∂ ℓ` | comes with Roblox |
 | Fira Sans Light Italic | lowercase Greek letters | 0.5 MB |
@@ -145,10 +148,10 @@ By default, `MathLayout` measures unique `(font, fontSize, text)` combinations v
 When the cache reaches `4096` entries, it clears itself automatically.
 
 A width is cached only if RhoTeX knows that the font has every sign in the text: plain ASCII in any font, and each sign in the fonts that RhoTeX itself uses for it.
-Anything else, such as an `é` or a `×` in Source Sans Pro, is measured again for each formula.
+Anything else, such as an `é` or a `≤` in Source Sans Pro, is measured again for each formula.
 The reason is that Roblox draws a sign the font lacks in another font, and gives a wrong width until that one has loaded.
 So the first formula with a word in Thai or Hindi, for example, can have wrong gaps, and it's right the next time it's drawn.
 
-- **Manual cache clearing:** Call `MathLayout.clearCache()` from `ReplicatedStorage.RhoTeX.MathLayout` if you need to flush cached metrics manually.
-- **Custom cached measurer:** Wrap any custom `RawMeasureFn` with `MathLayout.newCachedMeasure(rawMeasure, mayChange)` to get a `(MeasureFn, () -> ())` pair with the same `4096`-entry limit and fallback width estimate. `mayChange(text, font)` is optional: a width for which it returns `true` is used once and measured again next time.
+- **Manual cache clearing:** `MathLayout.clearCache()` flushes the cached widths. `MathLayout` is one of the internal modules inside the package, so this call can change in any release (see [Versions and what is stable](api-reference.md#versions-and-what-is-stable)).
+- **Custom cached measurer:** `MathLayout.newCachedMeasure(rawMeasure, mayChange)`, internal in the same way, wraps any custom `RawMeasureFn` into a `(MeasureFn, () -> ())` pair with the same `4096`-entry limit and fallback width estimate. `mayChange(text, font)` is optional: a width for which it returns `true` is used once and measured again next time.
 - **Bypassing measurement:** Pass a lightweight `measureText` function (for example returning `{ width = 0, height = 0 }`) when you only need to inspect the box tree on the server, such as extracting drawn text for Roblox text filtering (see [Player input safety](player-input-safety.md)).

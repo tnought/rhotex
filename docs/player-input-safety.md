@@ -14,7 +14,7 @@ Any formula whose text you do not control—including player input, external HTT
 ## Math-specific filtering caveats
 
 - **Markup can split blocked words:** Filtering only the raw LaTeX string misses split words such as `b{}a{}d`, which renders visually as `bad`. Filter both the raw TeX source and the extracted drawn text together in a single `FilterStringAsync` call.
-- **Custom `Fallback` renderers:** Walking `view.box` extracts `box.payload.text`, which holds the raw source for unsupported commands. Shapes carry the character they stand for there too, such as `√` for a root sign, so the walk still finds everything a player reads. If you attach a custom `Fallback` renderer that displays inner text or labels, extract and filter that inner text as well.
+- **Custom `Fallback` renderers:** Walking the boxes of a formula extracts `box.payload.text`, which holds the raw source for unsupported commands. Shapes carry the character they stand for there too, such as `√` for a root sign, so the walk still finds everything a player reads. If you attach a custom `Fallback` renderer that displays inner text or labels, extract and filter that inner text as well.
 - **Known script-order limit:** Walking boxes in tree order still misses words split vertically across scripts (for example `b_a^d`) and words read down a column of a matrix. If your game exposes a public formula board, pair filtering with tighter command or length constraints as needed.
 
 ## Reference server script
@@ -37,7 +37,7 @@ local submitFormula = ReplicatedStorage:WaitForChild("SubmitFormula") :: RemoteE
 local showFormula = ReplicatedStorage:WaitForChild("ShowFormula") :: RemoteEvent
 local lastSubmit: { [Player]: number } = {}
 
--- Avoids server-side font measurement when extracting text for filtering.
+-- The server only reads the text of a formula, so it doesn't measure any.
 local function zeroMeasure()
 	return { width = 0, height = 0 }
 end
@@ -57,14 +57,10 @@ end
 
 -- Filters the source and the drawn text in one call, so each submission counts once.
 local function passesFilter(tex: string, userId: number): boolean
-	local folder = Instance.new("Folder")
 	local ok, unchanged = pcall(function()
-		local view = RhoTeX.render(folder, tex, { measureText = zeroMeasure })
-		local text = `{tex} {drawnText(view.box)}`
-		view:unmount()
+		local text = `{tex} {drawnText(RhoTeX.layout(tex, { measureText = zeroMeasure }).box)}`
 		return TextService:FilterStringAsync(text, userId):GetNonChatStringForBroadcastAsync() == text
 	end)
-	folder:Destroy()
 	return ok and unchanged
 end
 
@@ -94,7 +90,9 @@ Note: in Roblox Studio, `TextService:FilterStringAsync()` returns the input stri
 
 ## Reference client script
 
-Pair the server `Script` above with a `LocalScript` that previews the author's own typing locally, mirrors the 60-second cooldown in the button label, and replaces the formula on the shared board when `ShowFormula` fires:
+Pair the server `Script` above with a `LocalScript` that previews the author's own typing locally, ignores clicks during the 60-second cooldown, and replaces the formula on the shared board when `ShowFormula` fires.
+Call `bindFormulaBoard` with five UI objects of your own.
+[`examples/PlayerFormulaBoardClient.luau`](../examples/PlayerFormulaBoardClient.luau) is a full version, with the countdown in the button's label:
 
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -143,8 +141,10 @@ local function bindFormulaBoard(
 	local lastSentAt: number? = nil
 
 	input:GetPropertyChangedSignal("Text"):Connect(function()
+		local sentBefore = lastSentAt
 		local view = showPreview(input.Text)
-		if view then
+		-- If this formula was sent while its font loaded, the label already says so.
+		if view and lastSentAt == sentBefore then
 			statusLabel.Text = view.errors[1] or "Local preview only until submitted."
 		end
 	end)

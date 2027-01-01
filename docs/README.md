@@ -13,5 +13,5 @@ Documentation for RhoTeX, a strict-Luau LaTeX math renderer built with standard 
 
 ## Reference and development
 
-- [API reference](api-reference.md) — Complete public functions and exported strict-Luau types for `RhoTeX`, `MathParser`, `MathLayout`, `MathRenderer`, and `MathShapes`.
+- [API reference](api-reference.md) — The functions and exported strict-Luau types of `RhoTeX`, what is stable across versions, and the internal modules behind it (`MathParser`, `MathLayout`, `MathRenderer`, `MathShapes`, `MathSigns`).
 - [Architecture and contributing](architecture-and-contributing.md) — Three-layer pipeline (`MathParser -> MathLayout -> MathRenderer`), how each kind of node is drawn, running tests in Lune and Studio, and CI checks.

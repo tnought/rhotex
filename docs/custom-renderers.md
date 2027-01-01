@@ -27,9 +27,8 @@ RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure: MeasureF
 ### Rules and lifecycle
 
 - **Built-in box kinds:** `"Text"`, `"Rule"`, `"Path"`, `"Group"`, and `"Fallback"` (unsupported TeX). Any other name raises an error, here and in `options.renderers`.
-  - `"Rule"` is every straight line: fraction bars, the bar of a root, and brackets made of straight lines (tall `[ ]`, `| |` and `‖ ‖`, and `⌊ ⌋ ⌈ ⌉` at any size).
+  - `"Rule"` is every straight line: fraction bars, the bar of a root, and brackets made of straight lines (tall `[ ]`, `| |` and `‖ ‖`, and `⌊ ⌋ ⌈ ⌉` at any size). If `fonts.symbol` is a font of your own, it is also the line under `⊆` and `⊇`.
   - `"Path"` is every other shape: root signs, the other tall brackets, the tall slash, and `⟨ ⟩` at any size.
-- **Reserved kind:** `MathLayout.BoxKind` also has `"SliceGlyph"`. Layout doesn't emit it, and there is no built-in handler for it.
 - **One active handler per kind:** Registering a new handler replaces the previous one globally for all future `RhoTeX.render` calls.
   - Don't register a handler for one formula and remove it again afterwards. `RhoTeX.render` can wait for a font, and every formula drawn meanwhile would get the handler too. Use `options.renderers` instead.
 - **Yield-safe snapshotting:** `RhoTeX.render` snapshots the active handlers before layout begins, so registering a handler while another render is yielding on font loading only affects later `render` calls.
@@ -53,8 +52,11 @@ Every `Box` has `kind`, `x`, `y`, `width`, `ascent`, `descent`, `payload`, and o
 | `"Rule"` | `thickness: number` | `nil` |
 | `"Group"` | `ruleY: number` on fractions with a bar; `text: string` on signs, primes, and brackets made of straight lines (the character they stand for); empty table `{}` otherwise | `{ Box }` |
 | `"Fallback"` | `text: string`, `rawTex: string`, `reason: string`, `font: FontSpec`, `fontSize: number` | `nil` |
-| `"Path"` | `lines: { MathShapes.Line }` (each has its `points`, in pixels inside the box, and a `thickness`), `text: string` (the character the lines stand for, such as `√`) | `nil` |
-| `"SliceGlyph"` (reserved) | Not emitted by layout | — |
+| `"Path"` | `lines: { Line }` (each has its `points`, in pixels inside the box, and a `thickness`), `text: string` (the character the lines stand for, such as `√`) | `nil` |
+
+`GlyphStyle` is `"normal" | "italic" | "op"`.
+A `Line` is `{ points: { Point }, thickness: number }`.
+A `Point` is `{ x, y, inX, inY, outX, outY }`, six numbers in pixels: where the point is, and the two handles that bend the line before and after it, seen from the point.
 
 A sign such as `+` or `\sum` is a `"Group"` with its `"Text"` labels inside.
 They are often larger than the group, because fonts leave room around a sign, and some fonts have its shape under another character.
@@ -68,10 +70,10 @@ A curved bracket is one line, and a root is two: the whole sign, and a heavier l
 Large signs can have a `fontSize` above 100, but Roblox draws no text that large.
 A `"Text"` handler therefore gets a box of at most 100 pixels, and RhoTeX enlarges what it returns, together with any outline on it.
 
-Roots, `\left...\right`, big operators and matrices used to arrive here as `Fallback` boxes.
-RhoTeX draws them itself now, so a custom `Fallback` handler only receives commands and environments that aren't supported, and groups nested too deeply.
+A custom `Fallback` handler receives only commands and environments that aren't supported, groups nested too deeply, and a `\begin` without a name.
+When a later version of RhoTeX draws one of those commands itself, the handler stops receiving it (see [Versions and what is stable](api-reference.md#versions-and-what-is-stable)).
 
-To resolve `box.payload.font` into a Roblox `Font` matching what `MathLayout` measured, call `MathLayout.resolveFontFace(box.payload.font)` from `ReplicatedStorage.RhoTeX.MathLayout`.
+To resolve `box.payload.font` into the Roblox `Font` that RhoTeX measured, call `RhoTeX.resolveFontFace(box.payload.font)`.
 
 ## Example: drawing `\coin` as an image
 
@@ -147,19 +149,18 @@ If that can happen in your game, use a larger [`lineThickness`](configuration.md
 
 ## Example: outlined `"Text"` glyphs for 3D `BillboardGui` readability
 
-Use `MathLayout.resolveFontFace(box.payload.font)` when replacing `"Text"` so the rendered `Font` matches the font `MathLayout` measured, and keep `AutoLocalize = false`:
+Use `RhoTeX.resolveFontFace(box.payload.font)` when replacing `"Text"` so the rendered `Font` matches the font that was measured, and keep `AutoLocalize = false`:
 
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RhoTeX = require(ReplicatedStorage.RhoTeX)
-local MathLayout = require(ReplicatedStorage.RhoTeX.MathLayout)
 
 local function makeOutlinedText(strokeColor: Color3, thickness: number): RhoTeX.RenderHandler
 	return function(box, context)
 		local label = Instance.new("TextLabel")
 		label.Text = box.payload.text
-		label.FontFace = MathLayout.resolveFontFace(box.payload.font)
+		label.FontFace = RhoTeX.resolveFontFace(box.payload.font)
 		label.TextSize = box.payload.fontSize
 		label.TextColor3 = context.color
 		label.BackgroundTransparency = 1

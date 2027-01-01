@@ -23,14 +23,14 @@ To live-sync edits instead of rebuilding, run `rojo serve examples.project.json`
 | [`examples/GameScreens.luau`](../examples/GameScreens.luau) | Six game screens with a formula in them, built from the numbers the game itself uses: a damage tooltip, the price of many levels, pet odds, a quiz, a rotation matrix and a daily reward |
 | [`examples/FitFormula.luau`](../examples/FitFormula.luau) | A helper that centers a formula in its frame and shrinks it while the frame is too small, as on a phone; the gallery and `FormulaSlot` use it |
 | [`examples/FormulaSlot.luau`](../examples/FormulaSlot.luau) | A helper for a formula that changes: only the newest one stays, also when two changes come while a font is loading; the game screens, the reactive card and the player board use it |
-| [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau) | Replacing a formula while the player types, fitting wide and tall ones into the card, and displaying `view.errors` |
+| [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau) | Replacing a formula while the player types, fitting wide and tall ones into the card, and displaying `view.errors` and the commands that aren't supported |
 | [`examples/InlineBaseline.luau`](../examples/InlineBaseline.luau) | Aligning a formula inline with a `TextLabel` via `view.box.ascent` and an optional baseline guide line |
 | [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) | The default fonts compared with Merriweather's old-style digits (`fonts.digit`) and with Source Sans Pro, `Font.fromId`, custom scales, and a rounded `"Rule"` handler for one formula |
 | [`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) | Commands of your own: a `\coin` badge, and `\key{E}` as a keycap with its argument read from `box.payload.rawTex`, for some formulas (`options.renderers` and `options.measureFallback`) or for the whole game |
 | [`examples/WorldChalkboard.luau`](../examples/WorldChalkboard.luau) | Mounting the quadratic formula and the derivative on a `Part` `SurfaceGui` chalkboard, and a `BillboardGui` whose own `"Text"` handler outlines the text with `UIStroke` |
 | [`examples/PlayerFormulaBoardServer.luau`](../examples/PlayerFormulaBoardServer.luau) | Server-side `TextService:FilterStringAsync()` (raw TeX + drawn text) and 60-second per-player rate limiting |
-| [`examples/PlayerFormulaBoardClient.luau`](../examples/PlayerFormulaBoardClient.luau) | Client companion: local preview with `view.errors`, 60-second cooldown UI, and `ShowFormula` board updates, with large formulas shrunk to fit |
-| [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau) | Checking a formula before anyone sees it, without creating UI: `MathParser.parse` for errors, and an offline `MathLayout.layout` for fallbacks and the size |
+| [`examples/PlayerFormulaBoardClient.luau`](../examples/PlayerFormulaBoardClient.luau) | Client companion: local preview with `view.errors` and a note when a command isn't supported, 60-second cooldown UI, and `ShowFormula` board updates, with large formulas shrunk to fit |
+| [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau) | Checking a formula before anyone sees it, without creating UI: `RhoTeX.layout` for errors and fallbacks, and with a fixed-width measurer for the size |
 | [`examples/StudioShowcase.luau`](../examples/StudioShowcase.luau) | Tabbed Studio runner with all nine views, in a list that scrolls on phones, plus the 3D world demos |
 
 ## Recipe 1: Formulas that change (`FormulaSlot` and `view.errors`)
@@ -79,12 +79,11 @@ It's for this one formula, and all others keep their look:
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RhoTeX = require(ReplicatedStorage.RhoTeX)
-local MathLayout = require(ReplicatedStorage.RhoTeX.MathLayout)
 
 local function drawOutlinedText(box: RhoTeX.Box, context: RhoTeX.RenderContext): GuiObject
 	local label = Instance.new("TextLabel")
 	label.Text = box.payload.text
-	label.FontFace = MathLayout.resolveFontFace(box.payload.font)
+	label.FontFace = RhoTeX.resolveFontFace(box.payload.font)
 	label.TextSize = box.payload.fontSize
 	label.TextColor3 = context.color
 	label.BackgroundTransparency = 1
@@ -227,17 +226,17 @@ See [Player input safety](player-input-safety.md) for the full compliance checkl
 - Server filtering and 60-second cooldown: [`examples/PlayerFormulaBoardServer.luau`](../examples/PlayerFormulaBoardServer.luau)
 - Client local preview, cooldown countdown, and shared board mount: [`examples/PlayerFormulaBoardClient.luau`](../examples/PlayerFormulaBoardClient.luau)
 
-## Recipe 7: Headless AST validation and offline sizing
+## Recipe 7: Checking and measuring a formula without drawing it
 
-Use `MathParser.parse` and `MathLayout.layout` directly when you want to validate expressions or estimate layout dimensions without creating Roblox UI instances:
+`RhoTeX.layout` gives a formula's boxes and errors without creating any UI instances.
+Use it to check what a player typed, or to estimate a size:
 
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local MathLayout = require(ReplicatedStorage.RhoTeX.MathLayout)
-local MathParser = require(ReplicatedStorage.RhoTeX.MathParser)
+local RhoTeX = require(ReplicatedStorage.RhoTeX)
 
-local function hasFallback(box: MathLayout.Box): boolean
+local function hasFallback(box: RhoTeX.Box): boolean
 	if box.kind == "Fallback" then
 		return true
 	end
@@ -251,14 +250,22 @@ end
 
 -- True if the whole formula can be drawn: no errors, and nothing that would show as raw code.
 local function canDraw(tex: string): boolean
-	local parsed = MathParser.parse(tex)
-	local box = MathLayout.layout(parsed.ast, {
+	local result = RhoTeX.layout(tex, {
 		measureText = function(text, _font, fontSize)
-			return { width = math.ceil(#text * fontSize * 0.55), height = fontSize }
+			local count = utf8.len(text) or #text
+			return { width = math.ceil(count * fontSize * 0.55), height = fontSize }
+		end,
+		-- Without this, a measurer that your game registered would run here.
+		measureFallback = function()
+			return nil
 		end,
 	})
-	return #parsed.errors == 0 and not hasFallback(box)
+	return #result.errors == 0 and not hasFallback(result.box)
 end
 ```
+
+These two functions never wait for a font, so `canDraw` answers at once.
+Leave both out to get the sizes that `RhoTeX.render` would use on a screen.
+A command that your game draws with a `Fallback` handler of its own is still a `Fallback` box: if you have such commands, let `hasFallback` skip them.
 
 Full validator and offline box-size estimator: [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau).

@@ -19,7 +19,7 @@ TeX string
 - **`src/MathShapes.luau` (part of Layer 2):** Outlines of root signs and tall brackets, as `Path2D` points in pixels. Pure geometry.
 - **`src/MathSigns.luau` (part of Layer 2):** Which font draws each sign, how large, and where. Pure data.
 - **`src/MathRenderer.luau` (Layer 3):** Maps each `Box` kind through a handler registry (`Text`, `Rule`, `Group`, `Path`, `Fallback`) to Roblox `GuiObject` instances and stamps `Position` and `Size` from layout coordinates. Enlarges signs above 100 pixels with a `UIScale`, because Roblox draws no larger text. Keeps every line at least a pixel thick, and makes up for `Path2D` lines coming out thinner on a screen, and a pixel wider in the 3D world, than asked.
-- **`src/init.luau` (Public facade):** Exposes `RhoTeX.render`, `RhoTeX.registerRenderer`, and the public type re-exports.
+- **`src/init.luau` (Public facade):** Exposes `RhoTeX.render`, `RhoTeX.layout`, `RhoTeX.registerRenderer`, `RhoTeX.resolveFontFace`, and the public type re-exports.
 
 ### Why standard UI objects first (Option A)
 
@@ -48,12 +48,11 @@ To add a symbol:
 1. Give `MathParser` its command in `GREEK_AND_SYMBOLS`.
 2. Add a row to `MathSigns` with the font that draws it most like LaTeX. The row says how large the label is, where the middle of the ink is in it, and how much room the sign takes. Its group says whether the sign is level with fraction bars, stands on the line, or is as heavy as a letter.
 3. Add the sign to the list of the font that draws it inside a word, in `MathLayout`: `SYMBOLS` for Guru, or `SERIF_SIGNS` for Merriweather.
-4. Add a row to `signFacts` in `tests/MathLayout.spec.luau`, with the sides of its ink in LaTeX and in the font. The spec checks the other row with it, and fails for a sign that has none.
+4. If the sign needs gaps around it, as `+` and `=` do, give it its class in `GLYPH_CLASSES` in `MathLayout`, and add it to the list of signs with the same gaps in `tests/MathLayout.spec.luau`. No spec notices if you forget both.
+5. Add a row to `signFacts` in `tests/MathLayout.spec.luau`, with the sides of its ink in LaTeX and in the font. The spec checks the other row with it, and fails for a sign that has none.
 
 Look into the font file first to see that the sign is there: the specs only know the lists, and Roblox draws a missing sign in another font without a warning.
 Take the numbers of a row from the file too, and then look at the sign in Studio at several sizes.
-
-`MathLayout.BoxKind` still reserves `"SliceGlyph"` for 9-sliced images, which would need uploaded assets.
 
 ## Toolchain and local testing
 
@@ -64,6 +63,7 @@ The project pins its tools in `rokit.toml`:
 - `luau-lsp` (`1.69.0`)
 - `selene` (`0.32.0`)
 - `stylua` (`2.5.2`)
+- `wally` (`0.3.2`)
 
 Install all pinned tools and run the headless test suite:
 
@@ -103,7 +103,8 @@ Every push to `main` and pull request runs `.github/workflows/ci.yml`:
 3. **Strict types (new solver):** `luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=true src tests examples`
 4. **Strict types (old solver):** `luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=false src tests examples`
 5. **Unit tests:** `lune run scripts/test`
-6. **Rojo builds:** `rojo build default.project.json --output build/rhotex.rbxl`, `rojo build test.project.json --output build/rhotex-tests.rbxl`, and `rojo build examples.project.json --output build/rhotex-examples.rbxl`
+6. **Rojo builds:** `rojo build default.project.json --output build/RhoTeX.rbxm`, `rojo build test.project.json --output build/rhotex-tests.rbxl`, and `rojo build examples.project.json --output build/rhotex-examples.rbxl`
+7. **Package:** `wally manifest-to-json > build/package-manifest.json`, `wally package --list > build/package-files.txt` and `lune run scripts/check-package`. They fail if `wally.toml` names another package, realm, license or registry, is private, lists a dependency, or has a version that isn't three numbers, if Wally would pack anything but `src` and the four files beside it, or if `build/RhoTeX.rbxm` isn't one `ModuleScript` with the other modules of `src` in it.
 
 ## Contributing guidelines
 

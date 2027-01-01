@@ -4,7 +4,47 @@ This guide covers installing RhoTeX, mounting your first formula, and handling c
 
 ## Install
 
-### Rojo project
+### Wally
+
+Add RhoTeX to the `[dependencies]` of your `wally.toml`:
+
+```toml
+[dependencies]
+RhoTeX = "tnought/rhotex@0.1.0"
+```
+
+Run `wally install`.
+Wally puts RhoTeX into a `Packages` folder beside your `wally.toml`, under the name on the left of the dependency line.
+Map that folder in your Rojo project file, if it isn't mapped yet:
+
+```json
+"ReplicatedStorage": {
+  "Packages": { "$path": "Packages" }
+}
+```
+
+Then require it from there:
+
+```luau
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RhoTeX = require(ReplicatedStorage.Packages.RhoTeX)
+```
+
+The file that Wally writes into `Packages` doesn't pass a package's types on, so `RhoTeX.View` and the others are unknown to your editor and to `luau-lsp analyze` at first.
+[wally-package-types](https://github.com/JohnnyMorganz/wally-package-types) adds them; with Rokit, `rokit add JohnnyMorganz/wally-package-types` installs it.
+Run these two commands after each `wally install`:
+
+```sh
+rojo sourcemap default.project.json --output sourcemap.json
+wally-package-types --sourcemap sourcemap.json Packages/
+```
+
+`0.1.0` in `wally.toml` accepts every `0.1.x` release and no `0.2.0`; [Versions and what is stable](api-reference.md#versions-and-what-is-stable) says what each may change.
+`wally install` keeps the version that your `wally.lock` names.
+To move to a newer `0.1.x`, run `wally update`, which updates every dependency of your project, and then the two commands above again.
+
+### Rojo project, without Wally
 
 Place the repository in your project tree (for example as a git submodule at `vendor/rhotex`) and map its `src` folder inside `ReplicatedStorage` in your Rojo project file:
 
@@ -16,19 +56,21 @@ Place the repository in your project tree (for example as a git submodule at `ve
 
 ### Without Rojo (Roblox Studio)
 
-Build a `.rbxlx` file from a local clone of the repository:
+Build a model file from a local clone of the repository:
 
 1. Install the pinned toolchain with `rokit install` (requires [Rokit](https://github.com/rojo-rbx/rokit)).
-2. Build the library place file:
+2. Build the library:
 
 ```sh
-rojo build default.project.json --output rhotex.rbxlx
+rojo build default.project.json --output RhoTeX.rbxm
 ```
 
-3. Open `rhotex.rbxlx` in Roblox Studio.
-4. Copy `RhoTeX` from `ReplicatedStorage` into your place's `ReplicatedStorage`.
+3. In Roblox Studio, right-click `ReplicatedStorage` and choose **Insert from File**.
+4. Pick `RhoTeX.rbxm`.
 
-`default.project.json` packages only `src` as `ReplicatedStorage.RhoTeX`.
+`default.project.json` holds only `src`, as one `ModuleScript` called `RhoTeX`.
+The first formula below requires RhoTeX from `ReplicatedStorage.Packages.RhoTeX`, where Wally puts it.
+The other samples on these pages write `require(ReplicatedStorage.RhoTeX)`, which is where RhoTeX is without Wally: use the line that fits your install.
 To run the test suite inside Studio, use `test.project.json` instead (see [Architecture and contributing](architecture-and-contributing.md#running-tests-and-examples-in-roblox-studio)).
 
 ## Draw your first formula
@@ -39,7 +81,7 @@ Place this code in a `LocalScript`:
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local RhoTeX = require(ReplicatedStorage.RhoTeX)
+local RhoTeX = require(ReplicatedStorage.Packages.RhoTeX) -- without Wally: ReplicatedStorage.RhoTeX
 
 local gui = Instance.new("ScreenGui")
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -107,9 +149,9 @@ See [`examples/WorldChalkboard.luau`](../examples/WorldChalkboard.luau) for a co
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `view.root` | `GuiObject` | Root UI instance mounted inside `container`. Usually a transparent `Frame`, or a `TextLabel` for single-glyph or fallback expressions, or whatever a custom renderer returns. |
+| `view.root` | `GuiObject` | Root UI instance mounted inside `container`. Usually a transparent `Frame`, or a `TextLabel` for a formula that is one piece of text, such as `x`, `12` or an unsupported command, or whatever a custom renderer returns. |
 | `view.box` | `Box` | Root layout box with `width`, `ascent`, and `descent` in pixels. |
-| `view.errors` | `{ string }` | Parser errors with byte positions. Empty when the input parsed cleanly. |
+| `view.errors` | `{ string }` | What the parser couldn't read, with byte positions. A command that RhoTeX doesn't support isn't listed: it is a `Fallback` box in `view.box`, drawn as its source. [Broken input](latex-support.md#broken-input-and-viewerrors) has the rule and its exceptions. |
 | `view:unmount()` | `(self: View) -> ()` | Calls `view.root:Destroy()`. Safe to call more than once. |
 
 To change the formula in an existing `Frame`, render the new one and then call `view:unmount()` on the one before it.

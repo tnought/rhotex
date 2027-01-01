@@ -1,7 +1,7 @@
 # LaTeX support
 
 RhoTeX parses a clean subset of LaTeX math mode in pure Luau (`src/MathParser.luau`).
-It lays out and draws every command listed here, and shows [anything else](#unsupported-commands-and-environments) as its source code.
+It lays out and draws every command listed here, and shows [any other command](#unsupported-commands-and-environments) as its source code.
 
 ## Supported commands
 
@@ -36,7 +36,7 @@ No serif font in Roblox has slanted Greek letters, so the lowercase ones have no
 - **Built-in upright functions (`style = "op"`):** `\sin`, `\cos`, `\tan`, `\cot`, `\sec`, `\csc`, `\arcsin`, `\arccos`, `\arctan`, `\sinh`, `\cosh`, `\tanh`, `\log`, `\ln`, `\exp`, `\lim`, `\limsup`, `\liminf`, `\det`, `\max`, `\min`, `\sup`, `\inf`, `\gcd`, `\Pr`, `\arg`, `\deg`, `\dim`, `\hom`, `\ker`, and `\mod` / `\bmod`.
 - **Custom operator names:** `\operatorname{name}` renders `name` with `style = "op"` (spaces inside the braces are ignored). `\operatorname*{name}` takes its subscript below it, like `\lim`.
 - **Upright text vs upright math:**
-  - `\text{if } x > 0` preserves spaces between words (collapsing whitespace runs to single spaces) and renders upright plain text. It holds words only, so close it before any math: `\text{if $x > 0$}` isn't supported.
+  - `\text{if } x > 0` preserves spaces between words (collapsing whitespace runs to single spaces) and renders upright plain text. It holds words only, so close it before any math: `\text{if $x > 0$}` draws the dollar signs as typed and lists each in `view.errors`. It needs its braces: `\text a` records `Expected '{...}' after \text at position 1`.
   - `\mathrm{kg}` ignores spaces, draws adjacent letters, digits, and lowercase Greek letters as one upright word, and still parses math syntax inside the braces (for example `\mathrm{m/s^2}`).
   - Numbers and Greek letters have a font of their own, so a word that mixes them is made of several labels: `CO2` is `CO` and `2`.
 - **Explicit spaces:** `~`, `\ ` (backslash followed by space), `\,`, `\:`, and `\;` each emit one space; `\quad` is five spaces, which is one em in the default font, and `\qquad` is ten.
@@ -70,7 +70,7 @@ No serif font in Roblox has slanted Greek letters, so the lowercase ones have no
 
 RhoTeX classifies atoms into TeX's eight spacing classes (`ord`, `op`, `bin`, `rel`, `open`, `close`, `punct`, `inner`) and inserts contextual gaps:
 
-- Binary operators get surrounding space when sitting between operands (`a - b`), and collapse to ordinary symbols when leading (`-b`), trailing, or adjacent to relations, openings, closings, or punctuation.
+- Binary operators get surrounding space when sitting between operands (`a - b`), and collapse to ordinary symbols when leading (`-b`), trailing, after another operator, a relation, an opening or punctuation, or before a relation, a closing or punctuation.
 - Inside superscripts and subscripts, wide and thin gaps collapse to zero except mandatory operator gaps (`ord`/`close`/`inner` next to `op`), keeping exponents tight.
 
 Standard LaTeX parsing rules that often surprise newcomers:
@@ -118,12 +118,29 @@ Formulas on game screens, as [`examples/GameScreens.luau`](../examples/GameScree
 ## Unsupported commands and environments
 
 - **Unknown commands:** Rendered as a monospace `Fallback` box containing the command and any immediately following `{...}` brace groups as typed (for example `\hat{x}`).
-- **Unknown environments:** Skipped through the matching `\end{name}` (handling same-name nesting) and emitted as a `Fallback` box with `reason = "Unsupported environment: <name>"`.
+- **Unknown environments:** Skipped through the matching `\end{name}` (handling same-name nesting) and emitted as a `Fallback` box with `reason = "Unsupported environment: <name>"`. Without that `\end`, the rest of the formula is skipped too, and `view.errors` says that the `\end` is missing.
 - Unsupported commands and environments add no entries to `view.errors`, except inside `\text` and `\operatorname`. Those draw plain text, so `\text{a \textbf{b}}` shows the command as its source and records `Unsupported command '\textbf' inside \text at position 9`.
+- `\limits` and `\nolimits` need an operator that RhoTeX draws in front of them. `\bigoplus\limits_i` shows `\bigoplus` as its source and records `\limits without an operator at position 10`.
+
+## Not supported yet
+
+These are drawn as their source today, and may be drawn properly in a later minor version:
+
+- **Accents, and lines over or under:** `\hat`, `\vec`, `\bar`, `\overline`, `\dot`, `\tilde`, `\underbrace`.
+- **Alphabets and weights:** `\mathbf`, `\mathbb`, `\mathcal`, `\mathit`, `\mathsf`, `\textbf`.
+- **Color:** `\color`, `\textcolor` (use `options.color` for a whole formula).
+- **Stacking:** `\overset`, `\stackrel`, `\substack`.
+- **Environments:** `aligned`, `align`, `array`.
+- **Boxes and gaps:** `\boxed`, `\cancel`, `\phantom`.
+- **Signs:** `\mapsto`, `\longrightarrow`, `\oplus`, `\otimes`, `\star`, `\dagger`, `\not`, `\pmod`.
+- **Chemistry:** `\ce`.
+- **Line breaking:** a formula is always one line.
+
+A bracket that RhoTeX doesn't know after `\left`, `\middle`, `\right` or a `\big` command is different: it isn't drawn at all, and `view.errors` gets a line such as `Unsupported delimiter \uparrow at position 5` for `\big\uparrow`.
 
 ## Broken input and `view.errors`
 
-Malformed LaTeX never throws from `RhoTeX.render` or `MathParser.parse`.
+Malformed LaTeX never throws from `RhoTeX.render` or `RhoTeX.layout` while the limits `maxDepth` and `maxTokens` are on.
 RhoTeX draws everything it could read and records each issue with its 1-based byte position in `view.errors`:
 
 - `{a` produces `Missing closing '}' for group at position 1`.
@@ -131,7 +148,11 @@ RhoTeX draws everything it could read and records each issue with its 1-based by
 - `^{14}C` draws the superscript on an empty base and records `Unexpected token '^' at position 1` (use `{}^{14}\mathrm{C}` to avoid the error).
 - `$x^2$` draws the dollar signs as well and records `Unexpected token '$'` for both. Leave such delimiters out, and write a price as `\$5`.
 - `x = 1 \\ y = 2` draws both parts on one line and records `Unexpected token '\\' at position 7`, because `\\` and `&` only separate something inside a matrix or `cases`.
+- `\begin{pmatrix} a & b` draws the matrix and records `Missing \end{pmatrix} for \begin at position 1`. Inside a group, as in `\frac{\begin{matrix} a & b}{c}`, the matrix ends where the group does. An extra `}` in a matrix inside a group ends it there as well, and so does the `}` of a cell like `{a & b}`, because `&` and `\\` end a cell even inside braces. The messages can then call an `\end` missing that comes later. Anywhere else it runs on to the next `\end`, which may belong to a matrix around it, or to the end of the formula, also inside `\left...\right`.
 - Exceeding `maxDepth` (default `16`) skips the over-nested group, such as `{...}`, `\left...\right` or a whole matrix, into a `Fallback` box (`reason = "Max recursion depth exceeded"`) and adds `Maximum recursion depth (16) exceeded at position <pos>` to `view.errors`.
-- Exceeding `maxTokens` (default `512`) stops tokenizing and adds `Token limit (512) exceeded at position <pos>` to `view.errors`.
+- Exceeding `maxTokens` (default `512`) stops tokenizing and adds `Token limit (512) exceeded at position <pos>` to `view.errors`. A group or a matrix that is cut off there is reported as unclosed too.
 
-When input is well formed and within limits, `view.errors` is an empty table (`#view.errors == 0`).
+A command or an environment that isn't supported is not in this list: it is drawn as its source.
+A few things that LaTeX accepts are listed all the same, because no `Fallback` box stands in for them: a command inside `\text` or `\operatorname`, a `$` inside them, an unknown bracket after `\left`, `\middle`, `\right` or a `\big` command, and `\limits` or `\nolimits` after an operator that isn't supported (all described above).
+So an empty `view.errors` (`#view.errors == 0`) says that RhoTeX could read the whole formula, and not that it drew every command.
+The wording of these messages can change between versions: show them to people, and don't match on their text.
