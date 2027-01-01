@@ -625,19 +625,35 @@ local function parseMatrix(state: ParserState, envName: string, startPos: number
 	}
 end
 
+local CLOSED_BY: { [string]: string } = { left = "right", begin = "end" }
+
 -- Skips a group that is nested too deeply as a whole, so that what follows it is still read.
 local function skipTooDeep(state: ParserState): AstNode
-	local tok = peek(state)
+	local first = peek(state)
 	addError(
 		state,
-		string.format("Maximum recursion depth (%d) exceeded at position %d", state.maxDepth, tok.pos)
+		string.format("Maximum recursion depth (%d) exceeded at position %d", state.maxDepth, first.pos)
 	)
 	if readPlainGroup(state, false) == nil then
 		consume(state)
+		local closing = CLOSED_BY[first.value]
+		local openCount = if closing then 1 else 0
+		-- A } ends a group around this one, so the closing command is missing.
+		while openCount > 0 and peek(state).kind ~= "rbrace" and peek(state).kind ~= "eof" do
+			if readPlainGroup(state, false) == nil then
+				local name = consume(state).value
+				openCount += if name == first.value then 1 elseif name == closing then -1 else 0
+			end
+		end
+		if closing == "end" then
+			readPlainGroup(state, false)
+		elseif closing == "right" and openCount == 0 then
+			parseDelimiterToken(state)
+		end
 	end
 	return {
 		kind = "Fallback",
-		rawTex = sourceFrom(state, tok.pos),
+		rawTex = sourceFrom(state, first.pos),
 		reason = "Max recursion depth exceeded",
 	}
 end
@@ -678,7 +694,9 @@ parseArg = function(state: ParserState): AstNode
 end
 
 parseAtom = function(state: ParserState): AstNode
-	if state.depth > state.maxDepth then
+	-- \left and \begin open a group that is one level deeper.
+	local depth = state.depth + (if CLOSED_BY[peek(state).value] then 1 else 0)
+	if depth > state.maxDepth then
 		return skipTooDeep(state)
 	end
 

@@ -666,23 +666,47 @@ runTest("safety: max recursion depth prevents stack overflow", function()
 	assertTrue(#MathParser.parse(deep, { maxDepth = 8 }).errors >= 1, "expected max depth error")
 end)
 
-local nestings: { [string]: string } =
-	{ ["\\frac{1}{1+"] = "fractions", ["x^{"] = "scripts", ["\\sqrt{"] = "roots", ["{"] = "groups" }
-for opening, name in nestings do
+-- What opens and closes one level.
+local nestings: { [string]: { string } } = {
+	fractions = { "\\frac{1}{1+", "}" },
+	scripts = { "x^{", "}" },
+	roots = { "\\sqrt{", "}" },
+	groups = { "{", "}" },
+	brackets = { "\\left(", "\\right)" },
+	matrices = { "\\begin{matrix}", "\\end{matrix}" },
+}
+for name, around in nestings do
 	runTest("safety: 16 nested " .. name .. " are read, and what follows deeper ones too", function()
 		local function nested(levels: number): string
-			return string.rep(opening, levels) .. "x" .. string.rep("}", levels) .. "+q"
+			return string.rep(around[1], levels) .. "x" .. string.rep(around[2], levels) .. "+q"
 		end
 		assertEq(#MathParser.parse(nested(16)).errors, 0, "16 levels")
 
-		local res = MathParser.parse(nested(17))
-		assertEq(#res.errors, if name == "fractions" then 2 else 1, "17 levels")
-		assertTrue(string.find(res.errors[1], "position %d+$") ~= nil, "error position")
-		local children = (res.ast :: MathParser.RowNode).children
-		assertEq(#children, 3, "child count")
-		assertEq(show(children[3]), "/q/", "after the nesting")
+		for _, levels in { 17, 25 } do
+			local res = MathParser.parse(nested(levels))
+			assertEq(#res.errors, if name == "fractions" then 2 else 1, levels .. " levels")
+			assertTrue(string.find(res.errors[1], "position %d+$") ~= nil, "error position")
+			local children = (res.ast :: MathParser.RowNode).children
+			assertEq(#children, 3, "child count")
+			assertEq(show(children[3]), "/q/", "after the nesting")
+		end
 	end)
 end
+
+runTest("safety: brackets and matrices that are too deep are skipped as a whole", function()
+	local trees: { [string]: string } = {
+		["\\left( \\left[ {a} \\right] + b \\right) + c"] = "[⟦( [<\\left[ {a} \\right]> + /b/] )⟧ + /c/]",
+		["{\\left\\{ \\left( a \\right) \\right. + b}"] = "[<\\left\\{ \\left( a \\right) \\right.> + /b/]",
+		["{\\begin{cases} a & \\begin{matrix} b \\end{matrix} \\\\ c \\end{cases} d}"] = "[<\\begin{cases} a & \\begin{matrix} b \\end{matrix} \\\\ c \\end{cases}> /d/]",
+		["{\\left( a} + b"] = "[<\\left( a> + /b/]",
+		["{\\begin{matrix} a} + b"] = "[<\\begin{matrix} a> + /b/]",
+	}
+	for tex, tree in trees do
+		local res = MathParser.parse(tex, { maxDepth = 1 })
+		assertEq(show(res.ast), tree, tex)
+		assertEq(#res.errors, 1, tex .. " error count")
+	end
+end)
 
 runTest("safety: an argument without braces can be too deep as well", function()
 	local res = MathParser.parse("x^2+y", { maxDepth = 0 })
