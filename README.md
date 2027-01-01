@@ -10,7 +10,7 @@
 LaTeX math, drawn natively in Roblox.
 
 RhoTeX covers a subset of LaTeX and is written in strict Luau.
-It uses ordinary Roblox UI objects (`TextLabel` and `Frame`) with no `EditableImage` dependency, so it requires no Mesh / Image API access.
+It uses ordinary Roblox UI objects (`TextLabel`, `Frame` and `Path2D`) with no `EditableImage` dependency, so it requires no Mesh / Image API access.
 
 ![Six formulas drawn by RhoTeX in Roblox Studio](docs/example.png)
 
@@ -19,11 +19,11 @@ It uses ordinary Roblox UI objects (`TextLabel` and `Frame`) with no `EditableIm
 | Area | Constructs | Status |
 | --- | --- | --- |
 | Core math | Letters, digits, primes, Greek letters, operators, relations, arrows, functions, `\text`, `\mathrm`, `\operatorname`, spaces, escaped literals | Supported |
-| Structured layout | Fractions (`\frac`, `\dfrac`, `\tfrac`), superscripts, subscripts, TeX spacing | Supported |
-| Phase 2 layout | Roots (`\sqrt`, `\sqrt[n]`), stretchy `\left...\right` delimiters, big operators (`\sum`, `\prod`, `\int`, `\bigcup`, `\bigcap`), matrices (`matrix`–`Vmatrix`) | Parsed; layout in progress |
+| Structured layout | Fractions (`\frac`, `\dfrac`, `\tfrac`, `\cfrac`), roots (`\sqrt`, `\sqrt[n]`), superscripts, subscripts, TeX spacing | Supported |
+| Phase 2 layout | Stretchy `\left...\right` delimiters, big operators (`\sum`, `\prod`, `\int`, `\bigcup`, `\bigcap`), matrices (`matrix`–`Vmatrix`) | Parsed; layout in progress |
 | Extensibility | Custom box renderers via `RhoTeX.registerRenderer` (including `Fallback` measurement) | Supported |
 
-Phase 2 constructs are already parsed into AST nodes with `rawTex` preserved, show placeholders (`[Sqrt]`, `[Delim]`, `[BigOp]`, `[Matrix]`) until built-in layout lands, and can be rendered immediately with a custom `Fallback` handler.
+Phase 2 constructs are already parsed into AST nodes with `rawTex` preserved, show placeholders (`[Delim]`, `[BigOp]`, `[Matrix]`) until built-in layout lands, and can be rendered immediately with a custom `Fallback` handler.
 See [LaTeX support](docs/latex-support.md) for the full command list and [Architecture and contributing](docs/architecture-and-contributing.md) for the Phase 2 layout plan.
 
 ## Install
@@ -108,7 +108,7 @@ Open `rhotex-examples.rbxlx` in Studio and press Play. See [Examples](docs/examp
 | [Configuration](docs/configuration.md) | All 12 render options, `FontSpec` and `Font.fromId`, digit fonts, and custom text measurement |
 | [Custom renderers](docs/custom-renderers.md) | `RhoTeX.registerRenderer`, `Box` payloads, the `\coin` example, and `EditableImage` integration |
 | [Player input safety](docs/player-input-safety.md) | Roblox `TextService:FilterStringAsync()` rules, rate limiting, and a complete server script |
-| [API reference](docs/api-reference.md) | Public functions and strict Luau types across `RhoTeX`, `MathParser`, `MathLayout`, and `MathRenderer` |
+| [API reference](docs/api-reference.md) | Public functions and strict Luau types across `RhoTeX`, `MathParser`, `MathLayout`, `MathRenderer`, and `MathShapes` |
 | [Architecture and contributing](docs/architecture-and-contributing.md) | Three-layer pipeline, Phase 2 extension points, Lune/Studio tests, and CI checks |
 
 ## Text from players

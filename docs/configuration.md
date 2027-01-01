@@ -9,7 +9,7 @@ Numeric options that are omitted or `NaN` fall back to their defaults.
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `fontSize` | `number?` | `24` | Base text size in pixels, rounded and clamped to `1–100` (Roblox draws text up to 100 px). |
-| `color` | `Color3?` | `Color3.new(0, 0, 0)` | Color for glyphs, fallback text, and fraction bars. |
+| `color` | `Color3?` | `Color3.new(0, 0, 0)` | Color of everything that is drawn: text, lines, and shapes such as root signs. |
 | `fonts` | `RhoTeX.Fonts?` | Merriweather Light (`normal`, `italic`, `op`), Guru (`digit`, `symbol`), and Roboto Mono (`mono`) | Partial table overriding any of `normal`, `italic`, `op`, `digit`, `symbol`, or `mono` with a `FontSpec`. Omitted entries keep their defaults, except that numbers follow your `normal` font when you leave out `digit`. |
 | `minFontSize` | `number?` | `8` | Minimum pixel size for scripts and nested fractions, rounded and clamped to `1–100`. |
 | `fracScale` | `number?` | `0.85` | Numerator and denominator size relative to the surrounding text size. |

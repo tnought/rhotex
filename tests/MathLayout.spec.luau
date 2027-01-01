@@ -771,7 +771,6 @@ for _, tex in { "x^2_3", "x^{\\frac{a}{b}}_{\\frac{c}{d}}" } do
 end
 
 local placeholders: { [string]: string } = {
-	["\\sqrt{x+1}"] = "[Sqrt]",
 	["\\left(a\\right)"] = "[Delim]",
 	["\\sum_{i=1}^{n}"] = "[BigOp]",
 	["\\begin{pmatrix}1&2\\end{pmatrix}"] = "[Matrix]",
@@ -794,11 +793,10 @@ for tex, placeholder in placeholders do
 end
 
 runTest("fallback: a tree made by hand needs no source", function()
-	local root: MathParser.AstNode =
-		{ kind = "Sqrt", body = { kind = "Glyph", text = "x", style = "italic" } }
-	local box = MathLayout.layout(root, { measureText = fakeMeasure })
-	assertEq(box.payload.text, "[Sqrt]", "text to draw")
-	assertEq(box.payload.rawTex, "[Sqrt]", "rawTex")
+	local sum: MathParser.AstNode = { kind = "BigOp", symbol = "∑" }
+	local box = MathLayout.layout(sum, { measureText = fakeMeasure })
+	assertEq(box.payload.text, "[BigOp]", "text to draw")
+	assertEq(box.payload.rawTex, "[BigOp]", "rawTex")
 end)
 
 runTest("fallback: unsupported commands sit on the row baseline", function()
@@ -806,6 +804,81 @@ runTest("fallback: unsupported commands sit on the row baseline", function()
 	local fallback = childrenOf(row)[2]
 	assertEq(fallback.kind, "Fallback", "kind")
 	assertEq(fallback.y + fallback.ascent, row.ascent, "fallback baseline")
+end)
+
+-- The parts of a root, by what they are.
+local function rootParts(root: Box): { index: Box?, sign: Box, bar: Box, body: Box }
+	local parts = childrenOf(root)
+	local first = if #parts == 4 then 2 else 1
+	assertEq(#parts, first + 2, "part count")
+	assertEq(parts[first].kind, "Path", "sign")
+	assertEq(parts[first + 1].kind, "Rule", "bar")
+	return {
+		index = if first == 2 then parts[1] else nil,
+		sign = parts[first],
+		bar = parts[first + 1],
+		body = parts[first + 2],
+	}
+end
+
+for _, tex in { "\\sqrt{x}", "\\sqrt{\\frac{a}{b}}", "\\sqrt[3]{x}", "\\sqrt[n+100]{x}", "\\sqrt{}" } do
+	for _, size in { 8, 14, 24, 48, 100 } do
+		runTest(`root: sign, bar and content of {tex} at size {size}`, function()
+			local root = layout(tex, { fontSize = size })
+			local parts = rootParts(root)
+			local sign, bar, body = parts.sign, parts.bar, parts.body
+			assertEq(sign.y, bar.y, "the sign ends at the bar")
+			assertTrue(bar.x <= sign.x + sign.width, "no gap between sign and bar")
+			assertTrue(sign.x + sign.width <= body.x, "the content is beside the sign")
+			assertTrue(bar.y + height(bar) < body.y, "the content is under the bar")
+			assertTrue(bar.x + bar.width > body.x + body.width, "the bar covers the content")
+			assertEq(bar.x + bar.width, root.width, "right edge")
+			assertEq(sign.y + height(sign), height(root), "the sign reaches the bottom")
+			assertEq(body.y + body.ascent, root.ascent, "baseline")
+			assertEq(bar.ascent, sign.payload.thickness, "one thickness")
+			local fraction = childrenOf(layout("\\frac{a}{b}", { fontSize = size }))
+			assertEq(bar.ascent, fraction[2].ascent, "as thick as a fraction's rule")
+		end)
+	end
+end
+
+runTest("root: an index sits left of the content and moves the root if it needs room", function()
+	local plain = layout("\\sqrt{x}", { fontSize = 40 })
+	local cube = layout("\\sqrt[3]{x}", { fontSize = 40 })
+	local long = layout("\\sqrt[n+100]{x}", { fontSize = 40 })
+	local tall = layout("\\sqrt[\\frac{1}{\\frac{2}{3}}]{x}", { fontSize = 40 })
+	assertEq(cube.width, plain.width, "one digit needs no room")
+	assertEq(height(cube), height(plain), "nor height")
+	assertTrue(long.width > plain.width, "a long one moves the root right")
+	assertTrue(height(tall) > height(plain), "a tall one moves it down")
+	assertEq(tall.descent, plain.descent, "but not off the baseline")
+	for _, root in { cube, long, tall } do
+		local parts = rootParts(root)
+		local index = parts.index :: Box
+		assertTrue(index.x >= 0 and index.y >= 0, "inside the group")
+		assertTrue(index.x + index.width <= parts.body.x, "left of the content")
+		assertTrue(index.y + height(index) < parts.sign.y + height(parts.sign), "above the foot of the sign")
+	end
+	assertEq((rootParts(cube).index :: Box).payload.fontSize, 22, "index size")
+end)
+
+runTest("root: a fraction inside gets a sign as tall as itself", function()
+	local short = rootParts(layout("\\sqrt{x}")).sign
+	local tall = rootParts(layout("\\sqrt{\\frac{a}{b}}")).sign
+	assertEq(height(tall) - height(short), height(layout("\\frac{a}{b}")) - 24, "extra height")
+	assertEq(tall.width, short.width, "same width")
+	for _, sign in { short, tall } do
+		for i, point in ipairs(sign.payload.points) do
+			assertTrue(point.x >= 0 and point.x <= sign.width, "x of point " .. i)
+			assertTrue(point.y >= 0 and point.y <= height(sign), "y of point " .. i)
+		end
+	end
+end)
+
+runTest("root: a tree made by hand needs no source", function()
+	local root: MathParser.AstNode =
+		{ kind = "Sqrt", body = { kind = "Glyph", text = "x", style = "italic" } }
+	assertEq(MathLayout.layout(root, { measureText = fakeMeasure }).width, layout("\\sqrt{x}").width, "width")
 end)
 
 local function checkGroup(box: Box)

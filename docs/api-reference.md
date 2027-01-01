@@ -1,7 +1,7 @@
 # API reference
 
 All modules use `--!strict` Luau and are checked under both Luau type solvers.
-Most callers only need the top-level `RhoTeX` module (`src/init.luau`); the lower-level modules (`MathParser`, `MathLayout`, `MathRenderer`) are available as children of `ReplicatedStorage.RhoTeX`.
+Most callers only need the top-level `RhoTeX` module (`src/init.luau`); the lower-level modules (`MathParser`, `MathLayout`, `MathRenderer`, `MathShapes`) are available as children of `ReplicatedStorage.RhoTeX`.
 
 ## `RhoTeX` (`src/init.luau`)
 
@@ -183,7 +183,7 @@ export type LayoutOptions = {
 
 ### Functions
 
-- `MathLayout.layout(ast: AstNode, options: LayoutOptions?): Box` — Computes coordinates (`x`, `y`, `width`, `ascent`, `descent`) for every box in the AST. Currently lays out `Glyph`, `Row`, `Frac`, `Script`, and `Fallback`, and routes `Sqrt`, `Delim`, `BigOp`, and `Matrix` through `layoutFallback` until Phase 2 layout lands.
+- `MathLayout.layout(ast: AstNode, options: LayoutOptions?): Box` — Computes coordinates (`x`, `y`, `width`, `ascent`, `descent`) for every box in the AST. Currently lays out `Glyph`, `Row`, `Frac`, `Script`, `Sqrt`, and `Fallback`, and routes `Delim`, `BigOp`, and `Matrix` through `layoutFallback` until Phase 2 layout lands.
 - `MathLayout.resolveFontFace(spec: FontSpec): Font` — Returns `spec.fontFace` when set, otherwise builds `Font.new(spec.family, spec.weight or Enum.FontWeight.Regular, spec.style or Enum.FontStyle.Normal)`.
 - `MathLayout.newCachedMeasure(measure: RawMeasureFn, mayChange: ((text: string, font: Font) -> boolean)?): (MeasureFn, () -> ())` — Wraps a `RawMeasureFn` with a `4096`-entry cache and returns `(cachedMeasure, clearCache)`. Failed (`nil`) measurements fall back to `{ width = math.ceil(utf8Len * fontSize * 55 / 100), height = fontSize }` without caching. A width for which `mayChange(text, font)` returns `true` is used once and measured again next time; the built-in measurer says so for text with a sign that the font may lack (see [Configuration](configuration.md#text-measurement-and-caching)).
 - `MathLayout.clearCache(): ()` — Clears the built-in `TextService` measurement cache.
@@ -211,3 +211,21 @@ export type RendererRegistry = { [string]: RenderHandler }
 - `MathRenderer.register(kind: string, handler: RenderHandler?)` — Replaces the active handler for `kind` by cloning the registry table. Passing `nil` restores the built-in handler (if one exists for `kind`).
 - `MathRenderer.getHandlers(): RendererRegistry` — Returns the current immutable handler table snapshot.
 - `MathRenderer.render(box: Box, color: Color3, registry: RendererRegistry?): GuiObject` — Renders `box` (and recursively its `children` via `context.renderBox`) using `registry` or the current active handlers, sets `Position` and `Size` on every returned `GuiObject`, and returns the unparented root `GuiObject`.
+
+---
+
+## `MathShapes` (`src/MathShapes.luau`)
+
+The outlines of root signs and tall brackets, as pure geometry without any Roblox objects.
+A `"Path"` box carries them in `box.payload.points`:
+
+```luau
+export type Point = {
+	x: number, -- pixels inside the box
+	y: number,
+	inX: number, -- the handles that bend the line before and after the point, seen from the point
+	inY: number,
+	outX: number,
+	outY: number,
+}
+```

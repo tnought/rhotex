@@ -170,6 +170,33 @@ scale.Scale = 1.25
 scale.Parent = view.root
 ```
 
+Roots and tall brackets follow the `UIScale` too, including the thickness of their lines.
+
+### Fading
+
+To fade a formula, draw it in a `CanvasGroup` and change the `GroupTransparency` of the group.
+Its `ScreenGui` needs `ZIndexBehavior = Enum.ZIndexBehavior.Sibling`.
+Changing each object's own transparency doesn't work for roots and tall brackets, because scripts can't change that of a `Path2D`.
+
+```luau
+local TweenService = game:GetService("TweenService")
+
+local group = Instance.new("CanvasGroup")
+group.BackgroundTransparency = 1
+group.Parent = gui
+
+local view = RhoTeX.render(group, [[\sqrt{x^2 + 1}]], { fontSize = 40, color = Color3.new(1, 1, 1) })
+
+-- Slanted letters lean out of their box a little, and a CanvasGroup cuts off what is outside it.
+local margin = 10
+view.root.Position = UDim2.fromOffset(margin, margin)
+group.Size = view.root.Size + UDim2.fromOffset(margin * 2, margin * 2)
+
+TweenService:Create(group, TweenInfo.new(0.5), { GroupTransparency = 1 }):Play()
+```
+
+Keep the group as small as the formula, and use one only where something fades: on weaker devices, Roblox draws a `CanvasGroup` less sharply.
+
 ## Client vs server behavior and yielding
 
 - **Font loading yield:** `RhoTeX.render` calls `TextService:GetTextBoundsAsync()` through `MathLayout` when using the default text measurer.
@@ -184,7 +211,7 @@ scale.Parent = view.root
   end)
   ```
 - **Snapshot isolation across yields:** `RhoTeX.render` reads `options.color` and snapshots the active renderer registry before layout begins, so any `RhoTeX.registerRenderer` call made while a render is yielding affects only subsequent `render` calls.
-- **Server scripts:** `RhoTeX.render` also runs in server scripts. If `TextService:GetTextBoundsAsync()` cannot measure text on the server, the default measurer falls back to estimated glyph widths (`math.ceil(utf8Len * fontSize * 55 / 100)` pixels wide by `fontSize` pixels tall) without caching the failed estimate.
+- **Server scripts:** `RhoTeX.render` also runs in server scripts. Players see everything it draws there, roots and tall brackets included. If `TextService:GetTextBoundsAsync()` cannot measure text on the server, the default measurer falls back to estimated glyph widths (`math.ceil(utf8Len * fontSize * 55 / 100)` pixels wide by `fontSize` pixels tall) without caching the failed estimate.
 - **AutoLocalize:** Built-in text labels set `AutoLocalize = false` so Roblox does not collect single math symbols into the experience's localization table.
 
 Next: browse the runnable [Examples](examples.md), check [LaTeX support](latex-support.md) for the full list of supported commands, or read [Configuration](configuration.md) to customize fonts and layout ratios.

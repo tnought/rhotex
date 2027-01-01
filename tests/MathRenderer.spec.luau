@@ -103,7 +103,24 @@ runTest("Rule fills the measured thickness with the formula color", function()
 end)
 
 local classes: { [string]: string } =
-	{ Group = "Frame", Rule = "Frame", Text = "TextLabel", Fallback = "TextLabel" }
+	{ Group = "Frame", Rule = "Frame", Text = "TextLabel", Fallback = "TextLabel", Path = "Frame" }
+
+local function checkPath(box: Box, path: Path2D)
+	assertEq(path.ClassName, "Path2D", "path class")
+	assertEq(path.Color3, color, "path color")
+	local thickness = MathRenderer.thicknessFor(box.payload.thickness)
+	assertTrue(math.abs(path.Thickness - thickness) < 0.001, "path thickness") -- an instance keeps 32 bits of it
+	local points = path:GetControlPoints()
+	assertEq(#points, #box.payload.points, "point count")
+	for i, point in ipairs(box.payload.points) do
+		local position = (points[i] :: any).Position
+		assertTrue(math.abs(position.X.Scale * box.width - point.x) < 0.01, "x of point " .. i)
+		assertTrue(
+			math.abs(position.Y.Scale * (box.ascent + box.descent) - point.y) < 0.01,
+			"y of point " .. i
+		)
+	end
+end
 
 local function checkTree(box: Box, object: GuiObject)
 	checkPlacement(box, object)
@@ -113,6 +130,11 @@ local function checkTree(box: Box, object: GuiObject)
 		assertEq(object.BorderSizePixel, 0, "group border")
 	end
 	local children = object:GetChildren()
+	if box.kind == "Path" then
+		assertEq(#children, 1, "path count")
+		checkPath(box, children[1] :: Path2D)
+		return
+	end
 	local boxes = box.children or {}
 	assertEq(#children, #boxes, box.kind .. " child count")
 	for i, child in ipairs(boxes) do
@@ -121,8 +143,25 @@ local function checkTree(box: Box, object: GuiObject)
 end
 
 runTest("every object matches its box in a mixed formula", function()
-	local view = RhoTeX.render(Instance.new("Frame"), "x = \\frac{-b}{2a} + y_i^2 + \\foo{z}", options)
+	local tex = "x = \\frac{-b}{2a} + y_i^2 + \\foo{z} + \\sqrt[3]{a}"
+	local view = RhoTeX.render(Instance.new("Frame"), tex, options)
 	checkTree(view.box, view.root)
+end)
+
+runTest("a drawn line is as thick as asked, or as close as Roblox gets", function()
+	local thicknessFor = MathRenderer.thicknessFor
+	assertEq(thicknessFor(0), 0, "nothing")
+	assertTrue(math.abs(thicknessFor(1.98) - 3) < 0.001, "two pixels need three")
+	assertEq(thicknessFor(2.6), 3.75, "just above the first gap's lower edge")
+	assertEq(thicknessFor(3.4), 4, "just below its upper edge")
+	assertEq(thicknessFor(7), 7.75, "second gap, low")
+	assertEq(thicknessFor(7.5), 8, "second gap, high")
+	local previous = 0
+	for width = 0.25, 30, 0.25 do
+		local thickness = thicknessFor(width)
+		assertTrue(thickness >= previous, "never thinner for a wider line at " .. width)
+		previous = thickness
+	end
 end)
 
 runTest("text tags remain literal", function()
@@ -232,8 +271,8 @@ runTest("custom Fallback receives the source of a construct that has no layout y
 			table.insert(sources, box.payload.rawTex)
 			return image()
 		end, measure)
-		RhoTeX.render(Instance.new("Frame"), "\\sqrt{x+1} + \\sum_{i=1}^n", options)
-		assertEq(table.concat(sources, " and "), "\\sqrt{x+1} and \\sum_{i=1}^n", "sources")
+		RhoTeX.render(Instance.new("Frame"), "\\left(x\\right) + \\sum_{i=1}^n", options)
+		assertEq(table.concat(sources, " and "), "\\left(x\\right) and \\sum_{i=1}^n", "sources")
 	end)
 end)
 
@@ -374,7 +413,8 @@ runTest("returning nil gives every kind its own built-in drawing", function()
 			RhoTeX.registerRenderer(kind, function()
 				return nil
 			end)
-			local view = RhoTeX.render(Instance.new("Frame"), "x + \\frac{a}{b} + \\foo", options)
+			local tex = "x + \\frac{a}{b} + \\foo + \\sqrt{x}"
+			local view = RhoTeX.render(Instance.new("Frame"), tex, options)
 			checkTree(view.box, view.root)
 		end)
 	end
@@ -407,13 +447,11 @@ runTest("a handler error reaches the caller without mounting a partial formula",
 	end, "image unavailable")
 end)
 
-for _, kind in ipairs({ "SliceGlyph", "Path" }) do
-	runTest("missing " .. kind .. " handler names the kind and mounts nothing", function()
-		checkHandlerError("Group", function(_box: Box, context: RhoTeX.RenderContext)
-			return context.renderBox(makeBox(kind))
-		end, kind)
-	end)
-end
+runTest("a missing SliceGlyph handler names the kind and mounts nothing", function()
+	checkHandlerError("Group", function(_box: Box, context: RhoTeX.RenderContext)
+		return context.renderBox(makeBox("SliceGlyph"))
+	end, "SliceGlyph")
+end)
 
 runTest("only Fallback accepts a measure", function()
 	withRegistration("Text", function()

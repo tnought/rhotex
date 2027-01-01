@@ -3,6 +3,7 @@
 -- Layer 3: BoxTree -> GuiObjects, through one replaceable handler per kind of box.
 
 local MathLayout = require("./MathLayout")
+local MathShapes = require("./MathShapes")
 
 type Box = MathLayout.Box
 
@@ -55,15 +56,69 @@ local function renderGroup(box: Box, context: RenderContext): GuiObject
 	return frame
 end
 
+-- Roblox draws a Path2D thinner than its Thickness, and can't draw every width: nothing between 2.3 and 3.7 pixels,
+-- or between 6.6 and 7.8. Measured in Studio on a Mac; a simulated PC and phone gave the same.
+local ASKED = { 0, 1, 1.5, 2, 2.5, 3, 3.5, 3.75, 4, 4.5, 5, 6, 7, 7.75, 8, 9, 10 }
+local DRAWN = { 0, 0.98, 1.29, 1.5, 1.72, 1.98, 2.2, 2.33, 3.7, 4.15, 4.5, 5.26, 5.97, 6.6, 7.84, 8.7, 9.57 }
+
+-- The Thickness that comes out closest to `width` pixels, so that a drawn line matches the rules beside it.
+local function thicknessFor(width: number): number
+	for i = 2, #DRAWN do
+		if width <= DRAWN[i] then
+			local share = (width - DRAWN[i - 1]) / (DRAWN[i] - DRAWN[i - 1])
+			if ASKED[i] == 4 or ASKED[i] == 8 then
+				share = math.round(share) -- the two gaps
+			end
+			return ASKED[i - 1] + (ASKED[i] - ASKED[i - 1]) * share
+		end
+	end
+	return width * 1.045
+end
+
+-- Points and handles are shares of the frame, so they follow a UIScale by themselves. The thickness doesn't.
+local function renderPath(box: Box, context: RenderContext): GuiObject
+	local width, height = box.width, box.ascent + box.descent
+	local payload = box.payload
+	local frame = Instance.new("Frame")
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
+
+	local points: { Path2DControlPoint } = {}
+	for i, point in ipairs(payload.points :: { MathShapes.Point }) do
+		points[i] = Path2DControlPoint.new(
+			UDim2.fromScale(point.x / width, point.y / height),
+			UDim2.fromScale(point.inX / width, point.inY / height),
+			UDim2.fromScale(point.outX / width, point.outY / height)
+		)
+	end
+	local path = Instance.new("Path2D")
+	path.Color3 = context.color
+	path.Thickness = thicknessFor(payload.thickness)
+	path:SetControlPoints(points)
+	path.Parent = frame
+
+	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		local drawnHeight = frame.AbsoluteSize.Y
+		if drawnHeight > 0 then
+			path.Thickness = thicknessFor(payload.thickness * drawnHeight / height)
+		end
+	end)
+	return frame
+end
+
 local builtins: RendererRegistry = {
 	Text = renderText,
 	Fallback = renderText,
 	Rule = renderRule,
+	Path = renderPath,
 	Group = renderGroup,
 }
 -- Never changed, only replaced: a formula that is being drawn keeps the handlers it started with.
 local currentHandlers = builtins
 local MathRenderer = {}
+
+-- For the spec, which can't see how thick a line really comes out.
+MathRenderer.thicknessFor = thicknessFor
 
 -- Replaces the handler for a kind of box. nil puts the built-in one back.
 function MathRenderer.register(kind: string, handler: RenderHandler?)

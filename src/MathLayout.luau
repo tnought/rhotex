@@ -1,8 +1,9 @@
 --!strict
 -- ReplicatedStorage/RhoTeX/MathLayout.luau
--- Layer 2: AST -> coordinate-space BoxTree (Text, Row, Frac, Script, Fallback rules).
+-- Layer 2: AST -> coordinate-space BoxTree (Text, Row, Frac, Script, Sqrt, Fallback rules).
 
 local MathParser = require("./MathParser")
+local MathShapes = require("./MathShapes")
 
 type AstNode = MathParser.AstNode
 type GlyphStyle = MathParser.GlyphStyle
@@ -193,6 +194,9 @@ local GAPS: { [string]: { [string]: "thin" | "wide" | "always" } } = {
 		inner = "thin",
 	},
 }
+
+-- TeX's styles: a formula of its own, one inside a fraction or a matrix, and a script or limit.
+type Style = "display" | "text" | "script"
 
 local SERIF_FAMILY = "rbxasset://fonts/families/Merriweather.json"
 local SYMBOL_FAMILY = "rbxasset://fonts/families/Guru.json"
@@ -433,7 +437,27 @@ local function ruleBox(x: number, y: number, width: number, thickness: number): 
 	}
 end
 
-local layoutNode: (node: AstNode, fontSize: number, config: ResolvedConfig, inScript: boolean) -> Box
+-- `text` is the character that the line stands for.
+local function pathBox(
+	points: { MathShapes.Point },
+	width: number,
+	height: number,
+	thickness: number,
+	text: string
+): Box
+	return {
+		kind = "Path",
+		x = 0,
+		y = 0,
+		width = width,
+		ascent = height,
+		descent = 0,
+		payload = { points = points, thickness = thickness, text = text },
+		children = nil,
+	}
+end
+
+local layoutNode: (node: AstNode, fontSize: number, config: ResolvedConfig, style: Style) -> Box
 
 -- Moves boxes that stand beside each other onto one baseline and returns how far they reach above and below it.
 local function alignBaselines(boxes: { Box }): (number, number)
@@ -614,9 +638,9 @@ local function classifyRow(children: { AstNode }): { [number]: AtomClass? }
 	return classes
 end
 
-local function atomGap(left: AtomClass, right: AtomClass, fontSize: number, inScript: boolean): number
+local function atomGap(left: AtomClass, right: AtomClass, fontSize: number, style: Style): number
 	local gap = GAPS[left][right]
-	if gap == nil or (inScript and gap ~= "always") then
+	if gap == nil or (style == "script" and gap ~= "always") then
 		return 0
 	end
 	return math.max(2, math.round(fontSize * (if gap == "wide" then 0.2 else 0.14)))
@@ -626,7 +650,7 @@ local function layoutRow(
 	node: MathParser.RowNode,
 	fontSize: number,
 	config: ResolvedConfig,
-	inScript: boolean
+	style: Style
 ): Box
 	local children = node.children
 	if #children == 0 then
@@ -643,11 +667,11 @@ local function layoutRow(
 		local current: AtomClass? = classes[i]
 		if current ~= nil then
 			if previous ~= nil then
-				cursorX += atomGap(previous, current, fontSize, inScript)
+				cursorX += atomGap(previous, current, fontSize, style)
 			end
 			previous = current
 		end
-		local box = layoutNode(childAst, fontSize, config, inScript)
+		local box = layoutNode(childAst, fontSize, config, style)
 		box.x = cursorX
 		cursorX += box.width
 		table.insert(childBoxes, box)
@@ -661,11 +685,12 @@ local function layoutFrac(
 	node: MathParser.FracNode,
 	fontSize: number,
 	config: ResolvedConfig,
-	inScript: boolean
+	style: Style
 ): Box
 	local childSize = childFontSize(fontSize, config.fracScale, config.minFontSize)
-	local numBox = layoutNode(node.num, childSize, config, inScript)
-	local denBox = layoutNode(node.den, childSize, config, inScript)
+	local childStyle: Style = if style == "display" then "text" else style
+	local numBox = layoutNode(node.num, childSize, config, childStyle)
+	local denBox = layoutNode(node.den, childSize, config, childStyle)
 
 	local numHeight = numBox.ascent + numBox.descent
 	local denHeight = denBox.ascent + denBox.descent
@@ -712,13 +737,13 @@ local function layoutScript(
 	node: MathParser.ScriptNode,
 	fontSize: number,
 	config: ResolvedConfig,
-	inScript: boolean
+	style: Style
 ): Box
-	local baseBox = layoutNode(node.base, fontSize, config, inScript)
+	local baseBox = layoutNode(node.base, fontSize, config, style)
 	local scriptSize = childFontSize(fontSize, config.scriptScale, config.minFontSize)
 
-	local supBox: Box? = if node.sup ~= nil then layoutNode(node.sup, scriptSize, config, true) else nil
-	local subBox: Box? = if node.sub ~= nil then layoutNode(node.sub, scriptSize, config, true) else nil
+	local supBox: Box? = if node.sup ~= nil then layoutNode(node.sup, scriptSize, config, "script") else nil
+	local subBox: Box? = if node.sub ~= nil then layoutNode(node.sub, scriptSize, config, "script") else nil
 
 	local scriptGap = math.max(1, math.round(fontSize * 0.04))
 	local italicCorrection = if node.base.kind == "Glyph" and node.base.style == "italic"
@@ -792,15 +817,59 @@ local function layoutScript(
 	return groupBox(totalWidth, groupAscent, groupDescent, children)
 end
 
-layoutNode = function(node: AstNode, fontSize: number, config: ResolvedConfig, inScript: boolean): Box
+local function layoutSqrt(
+	node: MathParser.SqrtNode,
+	fontSize: number,
+	config: ResolvedConfig,
+	style: Style
+): Box
+	local body = layoutNode(node.body, fontSize, config, style)
+	local thickness = em(fontSize, 0.06, 1) -- as thick as a fraction's rule
+	local gap = em(fontSize, if style == "display" then 0.06 else 0.03, 1)
+	local pad = em(fontSize, 0.06, 1)
+	local signWidth = em(fontSize, 0.54)
+	local height = thickness + gap + body.ascent + body.descent
+
+	-- An index sits on the hook and reaches a little over the sign. What sticks out moves the root right or down.
+	local index: Box? = nil
+	local left, top = 0, 0
+	if node.index ~= nil then
+		local indexSize = childFontSize(fontSize, 0.55, config.minFontSize)
+		local box = layoutNode(node.index, indexSize, config, "script")
+		local reach = em(fontSize, 0.36)
+		local bottom = height - math.round(math.min(height * 0.45, fontSize * 0.55)) - em(fontSize, 0.02)
+		left = math.max(0, box.width - reach)
+		top = math.max(0, box.ascent + box.descent - bottom)
+		box.x = left + reach - box.width
+		box.y = top + bottom - box.ascent - box.descent
+		index = box
+	end
+
+	local sign = pathBox(MathShapes.root(fontSize, height, thickness), signWidth, height, thickness, "√")
+	sign.x, sign.y = left, top
+	-- The bar starts inside the end of the sign, so there's no gap between them.
+	local overlap = math.floor(thickness / 2)
+	local bar = ruleBox(left + signWidth - overlap, top, overlap + pad + body.width + pad, thickness)
+	body.x, body.y = left + signWidth + pad, top + thickness + gap
+
+	local children = { sign, bar, body }
+	if index ~= nil then
+		table.insert(children, 1, index)
+	end
+	return groupBox(bar.x + bar.width, body.y + body.ascent, body.descent, children)
+end
+
+layoutNode = function(node: AstNode, fontSize: number, config: ResolvedConfig, style: Style): Box
 	if node.kind == "Glyph" then
 		return layoutGlyph(node, fontSize, config)
 	elseif node.kind == "Row" then
-		return layoutRow(node, fontSize, config, inScript)
+		return layoutRow(node, fontSize, config, style)
 	elseif node.kind == "Frac" then
-		return layoutFrac(node, fontSize, config, inScript)
+		return layoutFrac(node, fontSize, config, style)
 	elseif node.kind == "Script" then
-		return layoutScript(node, fontSize, config, inScript)
+		return layoutScript(node, fontSize, config, style)
+	elseif node.kind == "Sqrt" then
+		return layoutSqrt(node, fontSize, config, style)
 	elseif node.kind == "Fallback" then
 		return layoutFallback(node.rawTex, node.reason, nil, fontSize, config)
 	end
@@ -818,7 +887,7 @@ end
 
 function MathLayout.layout(ast: AstNode, options: LayoutOptions?): Box
 	local config = resolveConfig(options)
-	return layoutNode(ast, config.fontSize, config, false)
+	return layoutNode(ast, config.fontSize, config, "display")
 end
 
 -- The Font a FontSpec stands for. Renderers use it so they draw with the font that was measured.

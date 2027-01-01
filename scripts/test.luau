@@ -23,6 +23,30 @@ local ROBLOX_GLOBALS: { [string]: any } = {
 	Vector2 = roblox.Vector2,
 }
 
+-- Lune has Path2D without its points and Frame without its signals. These stand in for both, so the renderer's
+-- spec can read the points back. That a line grows with a UIScale can only be seen in Studio.
+ROBLOX_GLOBALS.Path2DControlPoint = {
+	new = function(position: any, leftTangent: any, rightTangent: any): any
+		return { Position = position, LeftTangent = leftTangent, RightTangent = rightTangent }
+	end,
+}
+local drawnPaths: { { path: any, points: { any } } } = {}
+roblox.implementMethod("Path2D", "SetControlPoints", function(path: any, points: { any })
+	table.insert(drawnPaths, { path = path, points = points })
+end)
+roblox.implementMethod("Path2D", "GetControlPoints", function(path: any): { any }
+	-- Lune hands out a new object for the same instance each time, so it can't be a table key.
+	for _, drawn in drawnPaths do
+		if drawn.path == path then
+			return drawn.points
+		end
+	end
+	return {}
+end)
+roblox.implementMethod("Frame", "GetPropertyChangedSignal", function(): any
+	return { Connect = function() end }
+end)
+
 local function parentOf(path: string): string
 	return string.match(path, "^(.*)/[^/]+$") or "."
 end

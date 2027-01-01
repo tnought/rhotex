@@ -9,6 +9,7 @@ Phase 1 constructs are laid out and drawn natively; Phase 2 constructs are alrea
 
 - **Letters, digits, brackets, and primes:** Type directly, for example `f'(x) = 2x + 1`. ASCII letters render in italics unless inside `\mathrm` or `\text`. A typed `-` renders as the Unicode minus sign `−` (U+2212).
 - **Fractions:** `\frac{a}{b}`, `\dfrac{a}{b}`, `\tfrac{a}{b}`, and `\cfrac{a}{b}` all produce the same fraction layout.
+- **Roots:** `\sqrt{x}` and `\sqrt[3]{x}`. The sign grows with what is under it, and the index sits on its hook.
 - **Superscripts and subscripts:** `x^2`, `a_i`, `x_i^2`, `r^{n-1}`. For a prescript before a symbol, attach it to an empty group: `{}^{14}\mathrm{C}`.
 
 ### Greek letters
@@ -85,7 +86,6 @@ Until Phase 2 layout lands in `src/MathLayout.luau`, `MathLayout` turns them int
 
 | Construct | Syntax | AST node | Current placeholder |
 | --- | --- | --- | --- |
-| Roots | `\sqrt{x}`, `\sqrt[n]{x}` | `Sqrt` | `[Sqrt]` |
 | Stretchy delimiters | `\left...\right...` (supports `( ) [ ] . \{ \} \| \langle \rangle \lfloor \rfloor \lceil \rceil` and single symbols) | `Delim` | `[Delim]` |
 | Big operators | `\sum`, `\prod`, `\int`, `\iint`, `\iiint`, `\oint`, `\bigcup`, `\bigcap` (with `_` lower and `^` upper limits) | `BigOp` | `[BigOp]` |
 | Matrices | `\begin{matrix}` `pmatrix` `bmatrix` `Bmatrix` `vmatrix` `Vmatrix` `... \end{...}` | `Matrix` | `[Matrix]` |

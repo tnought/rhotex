@@ -10,8 +10,8 @@ RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure: MeasureF
 
 ### Rules and lifecycle
 
-- **Built-in box kinds:** `"Text"`, `"Rule"` (fraction bars), `"Group"`, and `"Fallback"` (placeholders and unsupported TeX).
-- **Phase 2 reserved kinds:** `MathLayout.BoxKind` also reserves `"Path"` and `"SliceGlyph"` for Phase 2 constructs. Neither has a built-in handler yet; registering a handler for them enables custom drawing as soon as layout emits those boxes.
+- **Built-in box kinds:** `"Text"`, `"Rule"` (every straight line: fraction bars, the bar of a root, and the line under `⊆` and `⊇`), `"Path"` (root signs), `"Group"`, and `"Fallback"` (placeholders and unsupported TeX).
+- **Reserved kind:** `MathLayout.BoxKind` also has `"SliceGlyph"`. Layout doesn't emit it, and there is no built-in handler for it.
 - **One active handler per kind:** Registering a new handler replaces the previous one globally for all future `RhoTeX.render` calls.
 - **Yield-safe snapshotting:** `RhoTeX.render` snapshots the active handlers before layout begins, so registering a handler while another render is yielding on font loading only affects later `render` calls.
 - **Handler contract:** `handler(box, context)` receives the laid-out `Box` and `context` (`{ color: Color3, renderBox: (box: Box) -> GuiObject }`), and returns a `GuiObject` or `nil`.
@@ -34,10 +34,10 @@ Every `Box` has `kind`, `x`, `y`, `width`, `ascent`, `descent`, `payload`, and o
 | `"Rule"` | `thickness: number` | `nil` |
 | `"Group"` | `ruleY: number` on fraction groups; empty table `{}` otherwise | `{ Box }` |
 | `"Fallback"` | `text: string`, `rawTex: string`, `reason: string`, `font: FontSpec`, `fontSize: number` | `nil` |
-| `"Path"` (reserved, Phase 2) | Not emitted by Phase 1 layout | — |
-| `"SliceGlyph"` (reserved, Phase 2) | Not emitted by Phase 1 layout | — |
+| `"Path"` | `points: { MathShapes.Point }` (pixels inside the box), `thickness: number`, `text: string` (the character the shape stands for, such as `√`) | `nil` |
+| `"SliceGlyph"` (reserved) | Not emitted by layout | — |
 
-For Phase 2 constructs (`\sqrt`, `\left...\right`, big operators, matrices), `box.payload.text` is currently the bracketed placeholder (for example `"[Sqrt]"`), while `box.payload.rawTex` holds the full original TeX slice (for example `"\sqrt{x^2 + 1}"`) and `box.payload.reason` is `"Layout not yet implemented: <NodeKind>"`.
+For Phase 2 constructs (`\left...\right`, big operators, matrices), `box.payload.text` is currently the bracketed placeholder (for example `"[Delim]"`), while `box.payload.rawTex` holds the full original TeX slice (for example `"\left( x + 1 \right)"`) and `box.payload.reason` is `"Layout not yet implemented: <NodeKind>"`.
 
 To resolve `box.payload.font` into a Roblox `Font` matching what `MathLayout` measured, call `MathLayout.resolveFontFace(box.payload.font)` from `ReplicatedStorage.RhoTeX.MathLayout`.
 
@@ -110,6 +110,9 @@ local function renderAccentFraction(container: Instance, tex: string, accent: Co
 end
 ```
 
+The handler draws every straight line of the formula.
+In `\sqrt{\frac{a}{b}}` it also colors the bar of the root, while the sign itself keeps `options.color`.
+
 ## Example: outlined `"Text"` glyphs for 3D `BillboardGui` readability
 
 Use `MathLayout.resolveFontFace(box.payload.font)` when replacing `"Text"` so the rendered `Font` matches the font `MathLayout` measured, and keep `AutoLocalize = false`:
@@ -142,6 +145,9 @@ local function registerOutlinedText(strokeColor: Color3, thickness: number)
 	end)
 end
 ```
+
+`UIStroke` outlines text only.
+Roots, tall brackets and fraction bars are shapes, so give them an outline of their own through `"Path"` and `"Rule"` handlers if a formula has any.
 
 Full runnable versions: [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) and [`examples/WorldChalkboard.luau`](../examples/WorldChalkboard.luau).
 
