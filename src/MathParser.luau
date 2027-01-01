@@ -221,6 +221,13 @@ local GREEK_AND_SYMBOLS: { [string]: { text: string, style: GlyphStyle } } = {
 	ddots = { text = "⋱", style = "normal" },
 	degree = { text = "°", style = "normal" },
 }
+-- The ones that slant like other letters.
+local GREEK_LETTERS: { [string]: boolean } = {}
+for _, symbol in GREEK_AND_SYMBOLS do
+	if symbol.style == "italic" then
+		GREEK_LETTERS[symbol.text] = true
+	end
+end
 
 local BIG_OPS: { [string]: string } = {
 	sum = "∑",
@@ -753,7 +760,7 @@ parseAtom = function(state: ParserState): AstNode
 		return { kind = "Glyph", text = "′", style = "normal" }
 	elseif tok.kind == "number" then
 		return { kind = "Glyph", text = tok.value, style = "normal" }
-	elseif tok.kind == "ident" then
+	elseif tok.kind == "ident" or GREEK_LETTERS[tok.value] then
 		return { kind = "Glyph", text = tok.value, style = if state.upright then "normal" else "italic" }
 	elseif TYPED_BRACKETS[tok.value] ~= nil then
 		local bracket = TYPED_BRACKETS[tok.value]
@@ -920,7 +927,7 @@ end
 
 -- What a token adds to a word inside \mathrm, or nil if it isn't part of one.
 local function wordPart(tok: Token): string?
-	if tok.kind == "ident" or tok.kind == "number" then
+	if tok.kind == "ident" or tok.kind == "number" or GREEK_LETTERS[tok.value] then
 		return tok.value
 	end
 	local symbol = if tok.kind == "command" then GREEK_AND_SYMBOLS[tok.value] else nil

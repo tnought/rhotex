@@ -90,6 +90,30 @@ runTest("Fallback draws the layout's single line of text", function()
 	checkLabel(view.box, view.root)
 end)
 
+runTest(
+	"Text larger than 100 is made at 100 and enlarged, because Roblox draws none that is larger",
+	function()
+		local view = RhoTeX.render(Instance.new("Frame"), "\\sim", {
+			measureText = fakeMeasure,
+			color = color,
+			fontSize = 80,
+		})
+		local box, frame = childrenOf(view.box)[1], view.root:GetChildren()[1] :: GuiObject
+		assertEq(box.payload.fontSize, 147, "size of the sign")
+		checkPlacement(box, frame)
+		assertEq(frame.BackgroundTransparency, 1, "background")
+		local label = frame:GetChildren()[1] :: TextLabel
+		local scale = label:GetChildren()[1] :: UIScale
+		assertEq(label.Text, "~", "text")
+		assertEq(label.TextSize, 100, "text size")
+		assertEq(label.TextColor3, color, "color")
+		assertEq(scale.ClassName, "UIScale", "scale")
+		assertTrue(math.abs(scale.Scale - 1.47) < 0.001, "enlarged to the size of the sign")
+		assertTrue(math.abs(label.Size.X.Scale * 1.47 - 1) < 0.001, "as wide as its box")
+		assertTrue(math.abs(label.Size.Y.Scale * 1.47 - 1) < 0.001, "as tall as its box")
+	end
+)
+
 runTest("Rule fills the measured thickness with the formula color", function()
 	local view = RhoTeX.render(Instance.new("Frame"), "\\frac12", options)
 	local rule = childrenOf(view.box)[2]

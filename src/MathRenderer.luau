@@ -17,6 +17,8 @@ export type RenderContext = {
 export type RenderHandler = (box: Box, context: RenderContext) -> GuiObject?
 export type RendererRegistry = { [string]: RenderHandler }
 
+local MAX_TEXT_SIZE = 100 -- Roblox draws no larger text
+
 local function renderText(box: Box, context: RenderContext): GuiObject
 	local payload = box.payload
 	local label = Instance.new("TextLabel")
@@ -33,7 +35,20 @@ local function renderText(box: Box, context: RenderContext): GuiObject
 	label.TextScaled = false
 	-- Otherwise Roblox collects individual glyphs for translation.
 	label.AutoLocalize = false
-	return label
+	if payload.fontSize <= MAX_TEXT_SIZE then
+		return label
+	end
+
+	local enlarged = Instance.new("UIScale")
+	enlarged.Scale = payload.fontSize / MAX_TEXT_SIZE
+	enlarged.Parent = label
+	label.TextSize = MAX_TEXT_SIZE
+	label.Size = UDim2.fromScale(1 / enlarged.Scale, 1 / enlarged.Scale)
+	local frame = Instance.new("Frame")
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
+	label.Parent = frame
+	return frame
 end
 
 local function renderRule(_box: Box, context: RenderContext): GuiObject

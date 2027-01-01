@@ -449,6 +449,23 @@ runTest("valid: a big operator is the same typed or as a command", function()
 	end
 end)
 
+runTest("valid: a Greek letter is the same typed or as a command", function()
+	local letters: { [string]: string } = { ["\\mu"] = "μ", ["\\varphi"] = "φ", ["\\Delta"] = "Δ" }
+	for command, letter in letters do
+		for _, rest in { " x", "^2", "_{i}" } do
+			checkTree(letter .. rest, show(MathParser.parse(command .. rest).ast), 0)
+		end
+		checkTree("x^" .. letter, show(MathParser.parse("x^" .. command).ast), 0)
+		checkTree(
+			"\\mathrm{" .. letter .. "m}",
+			show(MathParser.parse("\\mathrm{" .. command .. " m}").ast),
+			0
+		)
+	end
+	checkTree("μ", "/μ/", 0)
+	checkTree("\\mathrm{μm}", "μm", 0)
+end)
+
 runTest("valid: braces end an operator, so a script after them is not one of its limits", function()
 	checkTree("{\\sum_i x}^2", "[∑_/i/ /x/]^2", 0)
 	checkTree("{\\sum_i^n}^2", "[∑^/n/_/i/]^2", 0)

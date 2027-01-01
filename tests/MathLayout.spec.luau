@@ -4,6 +4,7 @@
 
 local MathLayout = require("../src/MathLayout")
 local MathParser = require("../src/MathParser")
+local MathSigns = require("../src/MathSigns")
 
 type Box = MathLayout.Box
 type LayoutOptions = MathLayout.LayoutOptions
@@ -369,6 +370,7 @@ end)
 
 local serif = "rbxasset://fonts/families/Merriweather.json"
 local guru = "rbxasset://fonts/families/Guru.json"
+local fira = "rbxassetid://12187374954" -- Fira Sans
 local mono = "rbxasset://fonts/families/RobotoMono.json"
 local regular: MathLayout.FontSpec = { family = serif }
 
@@ -481,6 +483,12 @@ runTest("cache: only signs that a font is known to hold are final", function()
 	assertEq(mayNeedStandIn("−", serif), false, "minus in Merriweather")
 	assertEq(mayNeedStandIn("−", mono), true, "a font nobody has looked into")
 	assertEq(mayNeedStandIn("−σ", serif), true, "one unknown sign is enough")
+	local rounded = MathSigns.signs["∈"].marks[1].face.family
+	assertEq(mayNeedStandIn("∈", rounded), false, "a sign in the font that was chosen for it")
+	assertEq(mayNeedStandIn("σ", rounded), true, "another one in that font")
+	for _, letter in utf8.codes("αβγδϵεζηθϑικλμνξπρστυϕφχψω") do
+		assertEq(mayNeedStandIn(utf8.char(letter), fira), false, "Greek in the font for it")
+	end
 end)
 
 runTest("cache: an exact 55-pixel estimate stays at 55", function()
@@ -549,12 +557,10 @@ runTest("fonts: the default font of each kind of text", function()
 	local expectedFonts: { [string]: { string } } = {
 		["x"] = { serif, "Light", "Italic" },
 		["\\sin"] = { serif, "Light", "Normal" },
-		["+"] = { serif, "Light", "Normal" },
 		["\\text{ab}"] = { serif, "Light", "Normal" },
 		["12"] = { guru, "Regular", "Normal" },
 		["1.5"] = { guru, "Regular", "Normal" },
-		["\\alpha"] = { guru, "Regular", "Normal" },
-		["\\equiv"] = { guru, "Regular", "Normal" },
+		["\\alpha"] = { fira, "Light", "Italic" },
 		["\\foo"] = { mono, "Regular", "Normal" },
 	}
 	for tex, expected in expectedFonts do
@@ -569,13 +575,219 @@ runTest("fonts: each kind of text can have a font of its own", function()
 	local normal: MathLayout.FontSpec = { family = serif }
 	local own: MathLayout.FontSpec = { family = mono }
 	local function fontOf(tex: string, fonts: any): MathLayout.FontSpec
-		return layout(tex, { fonts = fonts }).payload.font
+		local box = layout(tex, { fonts = fonts })
+		return box.payload.font or childrenOf(box)[1].payload.font
 	end
 	assertEq(fontOf("\\foo", { mono = own }), own, "mono")
 	assertEq(fontOf("1", { digit = own, normal = normal }), own, "digit")
 	assertEq(fontOf("1", { normal = normal }), normal, "numbers follow the normal font")
 	assertEq(fontOf("\\alpha", { symbol = own }), own, "symbol")
-	assertEq(fontOf("\\alpha", { normal = normal }).family, guru, "most fonts have no Greek")
+	assertEq(fontOf("\\alpha", { normal = normal, italic = normal }).family, fira, "most fonts have no Greek")
+	assertEq(fontOf("\\mathrm{\\mu m}", nil).family, guru, "Greek stands upright in a unit")
+	assertEq(fontOf("\\text{μ}", nil).family, guru, "and in a word")
+end)
+
+-- Where signs of all the fonts should be: the left, right, top and bottom of LaTeX's ink and the width with its room, at
+-- letters as large as ours and as shares of the text size. And where the ink is in a label of size 1. Both were read
+-- from the fonts.
+type SignFact = { latex: { number }, width: number, text: string, ink: { number } }
+local signFacts: { [string]: SignFact } = {
+	["+"] = {
+		latex = { 0.048, 0.625, 0.538, -0.037 },
+		width = 0.673,
+		text = "+",
+		ink = { 0.032, 0.408, 0.357, 0.733 },
+	},
+	["="] = {
+		latex = { 0.048, 0.625, 0.351, 0.149 },
+		width = 0.673,
+		text = "=",
+		ink = { 0.055, 0.431, 0.482, 0.609 },
+	},
+	["×"] = {
+		latex = { 0.127, 0.545, 0.459, 0.041 },
+		width = 0.673,
+		text = "×",
+		ink = { 0.041, 0.34, 0.365, 0.675 },
+	},
+	["∗"] = {
+		latex = { 0.055, 0.376, 0.436, 0.064 },
+		width = 0.433,
+		text = "*",
+		ink = { 0.026, 0.252, 0.238, 0.49 },
+	},
+	["∂"] = {
+		latex = { 0.036, 0.49, 0.619, -0.019 },
+		width = 0.508,
+		text = "∂",
+		ink = { 0.018, 0.395, 0.252, 0.792 },
+	},
+	["∞"] = {
+		latex = { 0.048, 0.817, 0.383, -0.01 },
+		width = 0.865,
+		text = "∞",
+		ink = { 0.068, 0.678, 0.394, 0.692 },
+	},
+	["∈"] = {
+		latex = { 0.073, 0.505, 0.501, -0.001 },
+		width = 0.577,
+		text = "∈",
+		ink = { 0.029, 0.363, 0.385, 0.712 },
+	},
+	["→"] = {
+		latex = { 0.048, 0.817, 0.476, 0.024 },
+		width = 0.865,
+		text = "→",
+		ink = { 0.028, 0.672, 0.37, 0.704 },
+	},
+	["∧"] = {
+		latex = { 0.048, 0.529, 0.552, 0.015 },
+		width = 0.577,
+		text = "∧",
+		ink = { 0.124, 0.543, 0.224, 0.687 },
+	},
+}
+for sign, fact in signFacts do
+	runTest("signs: " .. sign .. " is as large as LaTeX's and in the same place", function()
+		for size = 4, 100 do
+			local box = layout(sign, { fontSize = size })
+			local label = childrenOf(box)[1]
+			assertEq(box.kind, "Group", "kind")
+			assertEq(box.payload.text, sign, "the sign it stands for")
+			assertEq(label.payload.text, fact.text, "text")
+			assertTrue(math.abs(box.width - fact.width * size) <= 1, "width at " .. size)
+			local drawn, ink = label.payload.fontSize, fact.ink
+			local sides: { number } = {
+				label.x + ink[1] * drawn,
+				label.x + ink[2] * drawn,
+				box.ascent - label.y - ink[3] * drawn,
+				box.ascent - label.y - ink[4] * drawn,
+			}
+			for i, side in sides do
+				local off = math.abs(side - fact.latex[i] * size)
+				assertTrue(
+					off <= 1 + 0.03 * size,
+					string.format("side %d at %d is off by %.1f", i, size, off)
+				)
+			end
+		end
+	end)
+end
+
+runTest("signs: a line with one is no taller than without it", function()
+	for sign in MathSigns.signs do
+		for _, size in { 1, 9, 24, 77, 100 } do
+			local plain, box = layout("x", { fontSize = size }), layout(sign, { fontSize = size })
+			assertEq(box.ascent, plain.ascent, sign .. " ascent at " .. size)
+			assertEq(box.descent, plain.descent, sign .. " descent at " .. size)
+			assertTrue(box.width >= 1, sign .. " has a width at " .. size)
+		end
+	end
+end)
+
+runTest("signs: capitals stand on the line and are as tall as the letters", function()
+	local top, bottom = 0.294, 0.801 -- of Σ, read from the font
+	for size = 8, 100 do
+		local box = layout("\\Sigma", { fontSize = size })
+		local label = childrenOf(box)[1]
+		local drawn = label.payload.fontSize
+		assertTrue(math.abs(label.y + bottom * drawn - box.ascent) <= 1, "on the line at " .. size)
+		assertTrue(math.abs((bottom - top) * drawn - 0.591 * size) <= 1, "height at " .. size)
+	end
+end)
+
+runTest("signs: those in the middle of the line follow mathAxisRatio, and letters don't", function()
+	local function rise(sign: string, ratio: number): number
+		local label = childrenOf(layout(sign, { fontSize = 50, mathAxisRatio = ratio }))[1]
+		return -label.y
+	end
+	for _, sign in { "+", "=", "∈", "→" } do
+		assertEq(rise(sign, 0.35) - rise(sign, 0.25), 5, sign)
+	end
+	for _, sign in { "∀", "∂", "Σ", "∞" } do
+		assertEq(rise(sign, 0.35), rise(sign, 0.25), sign)
+	end
+end)
+
+runTest("signs: a plus with a minus under it, or above it, makes the two of them", function()
+	local isPlusOnTop: { [string]: boolean } = { ["±"] = true, ["∓"] = false }
+	for sign, onTop in isPlusOnTop do
+		local parts = childrenOf(layout(sign, { fontSize = 40 }))
+		assertEq(#parts, 2, sign .. " parts")
+		assertEq(parts[1].payload.text .. parts[2].payload.text, "+−", sign .. " characters")
+		assertEq(parts[1].y < parts[2].y, onTop, sign .. " order")
+	end
+end)
+
+runTest("signs: much less is less-than twice, together as wide as LaTeX's", function()
+	local halves: { [string]: string } = { ["≪"] = "<", ["≫"] = ">" }
+	for sign, half in halves do
+		for _, size in { 10, 30, 100 } do
+			local box = layout(sign, { fontSize = size })
+			local one = childrenOf(layout(half, { fontSize = size }))[1]
+			local parts = childrenOf(box)
+			assertEq(#parts, 2, sign .. " parts")
+			for _, part in parts do
+				assertEq(part.payload.text, half, sign .. " character")
+				assertEq(part.payload.fontSize, one.payload.fontSize, sign .. " size")
+				assertEq(part.y, one.y, sign .. " level")
+			end
+			local ink = 0.378 * one.payload.fontSize -- as wide as the font draws one
+			local both = parts[2].x - parts[1].x + ink
+			assertTrue(math.abs(both - 0.769 * size) <= 1 + 0.03 * size, sign .. " width at " .. size)
+			assertTrue(math.abs(box.width - 0.865 * size) <= 1, sign .. " room at " .. size)
+		end
+	end
+end)
+
+runTest("signs: fonts of the caller's own draw them as text", function()
+	local own: MathLayout.FontSpec = { family = mono }
+	for _, tex in { "\\equiv", "\\in", "\\Rightarrow", "\\Sigma", "\\nabla" } do
+		assertEq(layout(tex, { fonts = { symbol = own } }).payload.font, own, tex)
+		assertEq(
+			layout(tex, { fonts = { normal = own } }).kind,
+			"Group",
+			tex .. " beside letters of their own"
+		)
+	end
+	for _, tex in { "+", "=", "<", "*", "\\pm", "\\leq", "\\to", "\\infty" } do
+		assertEq(layout(tex, { fonts = { normal = own } }).payload.font, own, tex)
+		assertEq(
+			layout(tex, { fonts = { symbol = own } }).kind,
+			"Group",
+			tex .. " beside symbols of their own"
+		)
+	end
+	local subset = childrenOf(layout("\\subseteq", { fonts = { symbol = own } }))
+	assertEq(subset[1].payload.font, own, "composed from a symbol")
+	assertEq(subset[1].payload.text, "⊂", "the part of it")
+	assertEq(
+		childrenOf(layout("\\ll", { fonts = { normal = own } }))[1].payload.font,
+		own,
+		"composed from letters"
+	)
+end)
+
+runTest("signs: in a word, they are in the font of the word", function()
+	local parts = childrenOf(layout("\\text{2+2}"))
+	assertEq(parts[2].payload.text, "+", "text")
+	assertEq(parts[2].payload.font.family, serif, "font")
+end)
+
+runTest("signs: no text is measured at more than 100, which is as large as Roblox draws it", function()
+	local largest = 0
+	local box = layout("\\sim", {
+		fontSize = 80,
+		measureText = function(text: string, font: MathLayout.FontSpec, fontSize: number)
+			largest = math.max(largest, fontSize)
+			return fakeMeasure(text, font, fontSize)
+		end,
+	})
+	local label = childrenOf(box)[1]
+	assertEq(largest, 100, "measured")
+	assertEq(label.payload.fontSize, 147, "drawn")
+	assertEq(label.width, 74, "width, enlarged")
+	assertEq(height(label), 147, "height, enlarged")
 end)
 
 local function drawnRuns(box: Box): string
@@ -644,8 +856,9 @@ end)
 
 runTest("text: composed signs take up one line and keep their place in the row", function()
 	local composed = { "\\cdots", "\\vdots", "\\ddots", "\\subseteq", "\\supseteq", "\\ll", "\\gg" }
+	local own: MathLayout.Fonts = { normal = regular, symbol = { family = guru } }
 	for _, tex in composed do
-		local box = layout(tex, { fontSize = 50 })
+		local box = layout(tex, { fontSize = 50, fonts = own })
 		assertEq(box.kind, "Group", tex .. " kind")
 		assertEq(box.ascent, 39, tex .. " ascent")
 		assertEq(box.descent, 11, tex .. " descent")
@@ -654,6 +867,7 @@ runTest("text: composed signs take up one line and keep their place in the row",
 		end
 	end
 	local unmeasured = childrenOf(layout("\\subseteq", {
+		fonts = own,
 		measureText = function()
 			return { width = 0, height = 0 }
 		end,
@@ -714,6 +928,16 @@ runTest("text: ascentRatio places the baseline of text, shown source and an empt
 		local box = layout(tex, { fontSize = 20, ascentRatio = 0.6 })
 		assertEq(box.ascent, 12, "ascent of '" .. tex .. "'")
 		assertEq(box.descent, 8, "descent of '" .. tex .. "'")
+	end
+end)
+
+runTest("fraction: the bar is level with the signs beside it", function()
+	-- Roblox moves a line of text down to the next row of pixels, which is half a pixel on average.
+	for size = 4, 100 do
+		local box = layout("\\frac{a}{b}", { fontSize = size })
+		local bar = childrenOf(box)[2]
+		local middle = box.ascent - bar.y - height(bar) / 2
+		assertTrue(math.abs(middle - (size * 0.25 - 0.5)) <= 0.5, "at size " .. size .. ": " .. middle)
 	end
 end)
 
@@ -1041,21 +1265,30 @@ runTest("bracket: a dot draws nothing and takes no room", function()
 end)
 
 runTest("bracket: any other character after \\left is drawn as text", function()
-	local parts = childrenOf(layout("\\left+ \\frac{a}{b} \\right)"))
+	local parts = childrenOf(layout("\\left! \\frac{a}{b} \\right)"))
 	assertEq(parts[1].kind, "Text", "kind")
-	assertEq(parts[1].payload.text, "+", "text")
+	assertEq(parts[1].payload.text, "!", "text")
 end)
 
-runTest("bracket: the drawn character can be read from the boxes, in reading order", function()
+runTest("text: every drawn character can be read from the boxes, in reading order", function()
 	local function drawnText(box: Box): string
 		local text = box.payload.text or ""
-		for _, child in ipairs(box.children or {}) do
+		-- A group with a text stands for that character, and its children are the parts it's drawn with.
+		for _, child in ipairs(if text == "" then box.children or {} else {}) do
 			text ..= drawnText(child)
 		end
 		return text
 	end
 	local tex = "\\left\\lfloor \\frac{a}{b} \\middle\\| \\frac{c}{d} \\right\\} \\sqrt{e} \\bigl( f \\bigr]"
-	assertEq(drawnText(layout(tex)), "⌊ab‖cd}√e(f]", "text")
+	assertEq(drawnText(layout(tex)), "⌊ab‖cd}√e(f]", "brackets")
+	local signs = "a' \\pm b \\sim \\iint c \\subseteq \\ddots \\oint"
+	assertEq(drawnText(layout(signs)), "a′±b∼∬c⊆⋱∮", "signs")
+	local own: MathLayout.Fonts = { normal = regular, symbol = regular }
+	assertEq(
+		drawnText(layout(signs, { fonts = own })),
+		"a′±b∼∬c⊆⋱∮",
+		"signs in the caller's fonts"
+	)
 end)
 
 runTest("bracket: boxes measured as nothing still have lines of some size", function()
@@ -1075,35 +1308,49 @@ runTest("bracket: boxes measured as nothing still have lines of some size", func
 	end
 end)
 
--- Where Guru draws each operator: the character, and the left, right, top and bottom of its ink. Read from the font.
-local operatorInk: { [string]: { any } } = {
-	["∑"] = { "∑", 0.016, 0.373, 0.251, 0.947 },
-	["∏"] = { "∏", 0.039, 0.505, 0.251, 0.947 },
-	["∫"] = { "∫", -0.066, 0.262, 0.13, 0.889 },
-	["∬"] = { "∬", -0.066, 0.428, 0.13, 0.889 },
-	["∭"] = { "∭", -0.067, 0.589, 0.13, 0.889 },
-	["∮"] = { "∫", -0.066, 0.262, 0.13, 0.889 },
-	["⋃"] = { "∪", 0.076, 0.611, 0.251, 0.78 },
-	["⋂"] = { "∩", 0.075, 0.61, 0.239, 0.768 },
+-- The character that draws each operator, and the left, right, top and bottom of its ink in a label of size 1. Then how
+-- tall LaTeX's is, in a formula of its own and elsewhere, as shares of the text size. All read from the fonts.
+-- LaTeX also leaves a little room at both sides of an operator, which doesn't grow with it.
+local OPERATOR_ROOM = 0.048
+type OperatorFact = { text: string, ink: { number }, big: number, small: number }
+local integral: OperatorFact =
+	{ text = "∫", ink = { -0.018, 0.295, 0.156, 0.909 }, big = 1.923, small = 0.961 }
+local operatorFacts: { [string]: OperatorFact } = {
+	["∑"] = { text = "∑", ink = { 0.008, 0.423, 0.156, 0.64 }, big = 1.212, small = 0.865 },
+	["∏"] = { text = "∏", ink = { 0.028, 0.545, 0.281, 0.947 }, big = 1.212, small = 0.865 },
+	["∫"] = integral,
+	["∬"] = integral,
+	["∭"] = integral,
+	["∮"] = integral,
+	["⋃"] = { text = "⋃", ink = { 0.056, 0.484, 0.232, 0.879 }, big = 1.212, small = 0.865 },
+	["⋂"] = { text = "⋂", ink = { 0.053, 0.48, 0.226, 0.872 }, big = 1.212, small = 0.865 },
 }
-for symbol, ink in operatorInk do
-	runTest("operator: the ink of " .. symbol .. " fills its group and is centred on the axis", function()
+for symbol, fact in operatorFacts do
+	runTest("operator: the ink of " .. symbol .. " has LaTeX's size and room, centred on the axis", function()
 		for size = 4, 100 do
 			for _, tex in { symbol, "\\textstyle" .. symbol } do
 				local box = layout(tex, { fontSize = size })
 				if tex ~= symbol then
 					box = childrenOf(box)[1]
 				end
-				local label = childrenOf(box)[1]
 				local name = tex .. " at size " .. size
-				assertEq(label.payload.text, ink[1], name .. " text")
-				assertEq(label.payload.font.family, guru, name .. " font")
-				local drawn = label.payload.fontSize
-				assertTrue(drawn <= 100, "no label can be larger than that")
-				assertTrue(math.abs(label.x + ink[2] * drawn) <= 1, name .. " left")
-				assertTrue(math.abs(label.x + ink[3] * drawn - box.width) <= 1.6, name .. " right")
-				assertTrue(math.abs(label.y + ink[4] * drawn) <= 1, name .. " top")
-				assertTrue(math.abs(label.y + ink[5] * drawn - height(box)) <= 1, name .. " bottom")
+				local drawnWith: { Box } = {}
+				for _, label in ipairs(childrenOf(box)) do
+					if label.payload.text == fact.text then
+						table.insert(drawnWith, label)
+					end
+				end
+				assertTrue(#drawnWith > 0, name .. " is drawn with " .. fact.text)
+				local first, last = drawnWith[1], drawnWith[#drawnWith]
+				local drawn, ink = first.payload.fontSize, fact.ink
+				assertEq(box.payload.text, symbol, name .. " stands for")
+				local room = OPERATOR_ROOM * size
+				assertTrue(math.abs(first.x + ink[1] * drawn - room) <= 1.3, name .. " left")
+				assertTrue(math.abs(last.x + ink[2] * drawn - (box.width - room)) <= 1.6, name .. " right")
+				assertTrue(math.abs(first.y + ink[3] * drawn) <= 1, name .. " top")
+				assertTrue(math.abs(first.y + ink[4] * drawn - height(box)) <= 1, name .. " bottom")
+				local tall = size * (if tex == symbol then fact.big else fact.small)
+				assertTrue(math.abs(height(box) - tall) <= 1, name .. " height")
 				assertTrue(
 					math.abs(box.ascent - height(box) / 2 - math.round(size / 4)) <= 0.5,
 					name .. " centre"
@@ -1123,25 +1370,46 @@ runTest("operator: larger in a formula of its own than inside a fraction or a sc
 		end)
 		return found
 	end
-	assertEq(drawnSize(layout("\\sum", { fontSize = 40 })), 76, "on its own")
-	assertEq(drawnSize(layout("\\textstyle\\sum", { fontSize = 40 })), 54, "in text style")
-	assertEq(drawnSize(layout("\\frac{\\sum}{2}", { fontSize = 40 })), 46, "in a fraction: 34 pixels of text")
-	assertEq(drawnSize(layout("\\frac{\\displaystyle\\sum}{2}", { fontSize = 40 })), 65, "unless asked")
-	assertEq(drawnSize(layout("x^\\sum", { fontSize = 40 })), 38, "in a script: 28 pixels of text")
-	assertEq(drawnSize(layout("\\sum", { fontSize = 90 })), 100, "Roblox draws no text larger than 100")
+	assertEq(drawnSize(layout("\\sum", { fontSize = 40 })), 100, "on its own")
+	assertEq(drawnSize(layout("\\textstyle\\sum", { fontSize = 40 })), 72, "in text style")
+	assertEq(drawnSize(layout("\\frac{\\sum}{2}", { fontSize = 40 })), 61, "in a fraction: 34 pixels of text")
+	assertEq(drawnSize(layout("\\frac{\\displaystyle\\sum}{2}", { fontSize = 40 })), 85, "unless asked")
+	assertEq(drawnSize(layout("x^\\sum", { fontSize = 40 })), 50, "in a script: 28 pixels of text")
+	assertEq(drawnSize(layout("\\sum", { fontSize = 90 })), 225, "as large as it has to be")
+end)
+
+runTest("operator: a double or triple integral is the single one, two or three times", function()
+	local counts: { [string]: number } = { ["\\iint"] = 2, ["\\iiint"] = 3 }
+	for tex, count in counts do
+		local parts = childrenOf(layout(tex, { fontSize = 40 }))
+		assertEq(#parts, count, tex .. " signs")
+		for i = 2, count do
+			assertEq(parts[i].payload.text, "∫", tex .. " sign " .. i)
+			assertTrue(math.abs(parts[i].x - parts[i - 1].x - 0.45 * 40) <= 1.5, tex .. " step to sign " .. i)
+			assertEq(parts[i].y, parts[1].y, tex .. " level of sign " .. i)
+		end
+	end
+end)
+
+runTest("operator: a script beside an integral is as close to it as in LaTeX", function()
+	for _, size in { 20, 40, 80 } do
+		local parts = childrenOf(layout("\\int^1", { fontSize = size }))
+		local sign = childrenOf(parts[1])[1]
+		local inkRight = parts[1].x + sign.x + integral.ink[2] * sign.payload.fontSize
+		assertTrue(math.abs(parts[2].x - inkRight - 0.06 * size) <= 1, "at size " .. size)
+	end
 end)
 
 runTest("operator: the ring of a contour integral is in the middle of the integral", function()
-	for _, size in { 1, 8, 24, 60, 100 } do
-		local parts = childrenOf(layout("\\oint", { fontSize = size }))
-		local box, ring = layout("\\oint", { fontSize = size }), parts[2]
-		assertEq(ring.kind, "Path", "ring")
-		assertTrue(math.abs(ring.x + ring.width / 2 - box.width / 2) <= 0.5, "centre across")
-		assertTrue(math.abs(ring.y + height(ring) / 2 - height(box) / 2) <= 0.5, "centre down")
-		for i, point in ring.payload.points do
-			assertTrue(point.x >= 0 and point.x <= ring.width, "x of point " .. i)
-			assertTrue(point.y >= 0 and point.y <= height(ring), "y of point " .. i)
-		end
+	local left, right, top, bottom = 0.036, 0.569, 0.239, 0.772 -- of the ink, read from the font
+	for _, size in { 4, 8, 24, 60, 100 } do
+		local box = layout("\\oint", { fontSize = size })
+		local ring = childrenOf(box)[2]
+		local drawn = ring.payload.fontSize
+		assertEq(ring.payload.text, "○", "ring")
+		assertTrue(math.abs(ring.x + (left + right) / 2 * drawn - box.width / 2) <= 1, "centre across")
+		assertTrue(math.abs(ring.y + (top + bottom) / 2 * drawn - height(box) / 2) <= 1, "centre down")
+		assertTrue(math.abs((right - left) * drawn - 0.467 * size) <= 0.5, "diameter")
 	end
 end)
 
@@ -1155,7 +1423,7 @@ local function areStacked(box: Box): boolean
 		if script.y + height(script) <= base.y or script.y >= base.y + height(base) then
 			stacked += 1
 		else
-			assertTrue(script.x + script.width > base.x + base.width, "beside the operator")
+			assertTrue(script.x > base.x + base.width / 2, "beside the operator")
 		end
 	end
 	assertTrue(stacked == 0 or stacked == #parts - 1, "both scripts in the same way")
@@ -1426,6 +1694,9 @@ local function checkGroup(box: Box)
 		return
 	end
 	local children = childrenOf(box)
+	if box.payload.text ~= nil and children[1].kind == "Text" then
+		return -- the label of a sign is larger than the sign and sticks out
+	end
 	for i, child in ipairs(children) do
 		assertTrue(child.x >= 0 and child.x + child.width <= box.width, "horizontal bounds of child " .. i)
 		assertTrue(child.y >= 0 and child.y + height(child) <= height(box), "vertical bounds of child " .. i)

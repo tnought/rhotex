@@ -4,6 +4,7 @@
 
 local MathParser = require("./MathParser")
 local MathShapes = require("./MathShapes")
+local MathSigns = require("./MathSigns")
 
 type AstNode = MathParser.AstNode
 type GlyphStyle = MathParser.GlyphStyle
@@ -86,6 +87,9 @@ type ResolvedConfig = {
 	ascentRatio: number,
 	mathAxisRatio: number,
 	fonts: FontTable,
+	greek: FontSpec,
+	ownNormal: boolean, -- whether the caller gave these fonts
+	ownSymbol: boolean,
 	measureText: MeasureFn,
 	measureFallback: MeasureFallbackFn?,
 }
@@ -198,8 +202,8 @@ local GAPS: { [string]: { [string]: "thin" | "wide" | "always" } } = {
 -- TeX's styles: a formula of its own, one inside a fraction or a matrix, and a script or limit.
 type Style = "display" | "text" | "script"
 
-local SERIF_FAMILY = "rbxasset://fonts/families/Merriweather.json"
-local SYMBOL_FAMILY = "rbxasset://fonts/families/Guru.json"
+local SERIF_FAMILY = MathSigns.MERRIWEATHER
+local SYMBOL_FAMILY = MathSigns.GURU
 local MONO_FAMILY = "rbxasset://fonts/families/RobotoMono.json"
 
 local function setOf(characters: string): { [string]: boolean }
@@ -210,14 +214,17 @@ local function setOf(characters: string): { [string]: boolean }
 	return set
 end
 
--- Drawn in fonts.symbol. Merriweather has only μ, π, Δ and Ω of them, and Guru has them all.
+-- MathSigns has a font for each sign of a formula. In a word, or if the caller gives fonts of their own, signs are text
+-- like the letters: these are in fonts.symbol. Merriweather has only μ, π, Δ and Ω of them, and Guru has them all.
+local GREEK = "αβγδϵεζηθϑικλμνξπρστυϕφχψω"
 local SYMBOLS = setOf(
-	"αβγδϵεζηθϑικλμνξπρστυϕφχψωΓΔΘΛΞΠΣΦΨΩ∓≡∼≃≅∝⇒⇐⇔∇∀∃∈∉∋⊂⊃∪∩∧∨∖∗∘•∣∥‖⊥∴∵∠△′ℏ∑∏∫∬∭"
+	GREEK
+		.. "ΓΔΘΛΞΠΣΦΨΩ∓≡∼≃≅∝⇒⇐⇔∇∀∃∈∉∋⊂⊃∪∩∧∨∖∗∘•∣∥‖⊥∴∵∠△′ℏ∑∏∫∬∭"
 )
 -- The other signs the parser gives out. Merriweather has them in every weight.
 local SERIF_SIGNS = setOf("−±×÷·≤≥≠≈→←↔↑↓∞∂∅¬ℓ…°")
 
--- Signs that neither font has, put together from ones that they do have. The offsets are shares of the text size.
+-- Signs that many fonts lack, put together from ones that they do have. The offsets are shares of the text size.
 local COMPOSED: { [string]: { { text: string, x: number, y: number } } } = {
 	["⋯"] = { { text = "…", x = 0, y = -0.2 } },
 	["⋮"] = {
@@ -248,72 +255,6 @@ local SQUARE_BRACKETS: { [string]: { right: boolean, top: boolean, bottom: boole
 -- Brackets that the fonts have, for content no taller than a line of text.
 local FONT_BRACKETS = setOf("()[]{}|‖/")
 
--- The big operators are always drawn in the font these numbers were read from. Lines of text leave different room
--- around each sign, so `left`, `right`, `top` and `bottom` say where its ink is. All are shares of the text size, and
--- `big` and `small` say how much larger than the text it is, in a formula of its own and elsewhere. `lean` is how
--- far its top is to the right of its bottom.
-type Operator = {
-	text: string,
-	left: number,
-	right: number,
-	top: number,
-	bottom: number,
-	big: number,
-	small: number,
-	lean: number?,
-	hasRing: boolean?,
-	limits: MathParser.Limits,
-}
-local OPERATOR_FONT: FontSpec = { family = SYMBOL_FAMILY }
-local function tall(text: string, left: number, right: number): Operator
-	return {
-		text = text,
-		left = left,
-		right = right,
-		top = 0.251,
-		bottom = 0.947,
-		big = 1.9,
-		small = 1.35,
-		limits = "auto",
-	}
-end
-local function integral(text: string, right: number, hasRing: boolean?): Operator
-	return {
-		text = text,
-		left = -0.066,
-		right = right,
-		top = 0.13,
-		bottom = 0.889,
-		big = 2.4,
-		small = 1.4,
-		lean = 0.13,
-		hasRing = hasRing,
-		limits = "never",
-	}
-end
-local function setOperator(text: string, top: number): Operator
-	return {
-		text = text,
-		left = 0.076,
-		right = 0.611,
-		top = top,
-		bottom = top + 0.529,
-		big = 2.4,
-		small = 1.7,
-		limits = "auto",
-	}
-end
-local OPERATORS: { [string]: Operator } = {
-	["∑"] = tall("∑", 0.016, 0.373),
-	["∏"] = tall("∏", 0.039, 0.505),
-	["∫"] = integral("∫", 0.262),
-	["∬"] = integral("∬", 0.428),
-	["∭"] = integral("∭", 0.589),
-	["∮"] = integral("∫", 0.262, true),
-	["⋃"] = setOperator("∪", 0.251),
-	["⋂"] = setOperator("∩", 0.239),
-}
-
 local MathLayout = {}
 local CACHE_LIMIT = 4096
 
@@ -322,6 +263,22 @@ local function resolveFontFace(spec: FontSpec): Font
 		return spec.fontFace
 	end
 	return Font.new(spec.family, spec.weight or Enum.FontWeight.Regular, spec.style or Enum.FontStyle.Normal)
+end
+
+local signFonts: { [MathSigns.Face]: FontSpec } = {}
+
+local function signFont(face: MathSigns.Face): FontSpec
+	local font = signFonts[face]
+	if font == nil then
+		local made: FontSpec = {
+			family = face.family,
+			weight = (Enum.FontWeight :: any)[face.weight or "Regular"],
+			style = (Enum.FontStyle :: any)[face.style or "Normal"],
+		}
+		signFonts[face] = made
+		return made
+	end
+	return font
 end
 
 -- Returns a cached measureText function and a function to clear its cache.
@@ -378,16 +335,33 @@ function MathLayout.newCachedMeasure(
 	return cachedMeasure, clear
 end
 
+-- The signs that each font is known to have.
+local KNOWN: { [string]: { [string]: boolean } } = {
+	[SYMBOL_FAMILY] = table.clone(SYMBOLS),
+	[SERIF_FAMILY] = table.clone(SERIF_SIGNS),
+	[MathSigns.greek.family] = setOf(GREEK),
+}
+local function addKnown(marks: { MathSigns.Mark })
+	for _, mark in ipairs(marks) do
+		local known = KNOWN[mark.face.family] or {}
+		known[mark.text] = true
+		KNOWN[mark.face.family] = known
+	end
+end
+for _, sign in MathSigns.signs do
+	addKnown(sign.marks)
+end
+for _, operator in MathSigns.operators do
+	addKnown(operator.marks)
+end
+
 -- Roblox draws a sign that a font lacks in a stand-in font. Until that one has loaded, it gives a wrong width
 -- and nothing tells when the right one is there.
 local function mayNeedStandIn(text: string, font: Font): boolean
 	if not string.find(text, "[\128-\255]") then
 		return false
 	end
-	local known = if font.Family == SYMBOL_FAMILY
-		then SYMBOLS
-		elseif font.Family == SERIF_FAMILY then SERIF_SIGNS
-		else {}
+	local known = KNOWN[font.Family] or {}
 	for sign in string.gmatch(text, "[\194-\253][\128-\191]*") do
 		if not known[sign] then
 			return true
@@ -428,8 +402,10 @@ local function makeDefaultFonts(): FontTable
 	}
 end
 
+local MAX_TEXT_SIZE = 100 -- the largest text that Roblox draws
+
 local function fontSizeInPixels(size: number): number
-	return math.clamp(math.round(size), 1, 100)
+	return math.clamp(math.round(size), 1, MAX_TEXT_SIZE)
 end
 
 -- The default stands in for an option that is left out, or that is NaN or infinite after a division by zero.
@@ -465,6 +441,9 @@ local function resolveConfig(options: LayoutOptions?): ResolvedConfig
 				else getDefaults().digit,
 			symbol = if userFonts and userFonts.symbol then userFonts.symbol else getDefaults().symbol,
 		},
+		greek = if userFonts and userFonts.symbol then userFonts.symbol else signFont(MathSigns.greek),
+		ownNormal = userFonts ~= nil and userFonts.normal ~= nil,
+		ownSymbol = userFonts ~= nil and userFonts.symbol ~= nil,
 		measureText = given.measureText or defaultRobloxMeasure,
 		measureFallback = given.measureFallback,
 	}
@@ -579,19 +558,65 @@ local function splitByFont(text: string, letters: FontSpec, fonts: FontTable): {
 	return runs
 end
 
+-- Signs and primes can be larger than the text beside them, and so larger than Roblox draws text. The renderer enlarges
+-- those.
 local function textBox(run: Run, style: GlyphStyle, fontSize: number, config: ResolvedConfig): Box
-	local metrics = config.measureText(run.text, run.font, fontSize)
-	local ascent = math.round(metrics.height * config.ascentRatio)
+	local measured = math.min(fontSize, MAX_TEXT_SIZE)
+	local metrics = config.measureText(run.text, run.font, measured)
+	local width, height = metrics.width, metrics.height
+	if fontSize > measured then
+		width = math.ceil(width * fontSize / measured)
+		height = math.ceil(height * fontSize / measured)
+	end
+	local ascent = math.round(height * config.ascentRatio)
 	return {
 		kind = "Text",
 		x = 0,
 		y = 0,
-		width = metrics.width,
+		width = width,
 		ascent = ascent,
-		descent = math.max(0, metrics.height - ascent),
+		descent = math.max(0, height - ascent),
 		payload = { text = run.text, style = style, font = run.font, fontSize = fontSize },
 		children = nil,
 	}
+end
+
+-- The labels of a sign whose middle is at `x`, `y`. `scale` is the text size that its numbers are shares of.
+local function layoutMarks(
+	marks: { MathSigns.Mark },
+	style: GlyphStyle,
+	scale: number,
+	x: number,
+	y: number,
+	config: ResolvedConfig
+): { Box }
+	local labels: { Box } = {}
+	for i, mark in ipairs(marks) do
+		local size = math.max(1, math.round(mark.size * scale))
+		local label = textBox({ text = mark.text, font = signFont(mark.face) }, style, size, config)
+		label.x = math.round(x + mark.x * scale - mark.inkX * size)
+		label.y = math.round(y - mark.y * scale - mark.inkY * size)
+		labels[i] = label
+	end
+	return labels
+end
+
+-- As tall as a line of text. The labels are larger and stick out.
+local function layoutSign(text: string, sign: MathSigns.Sign, fontSize: number, config: ResolvedConfig): Box
+	local width = em(fontSize, sign.width, 1)
+	local ascent = math.round(fontSize * config.ascentRatio)
+	local y = if sign.onLine then ascent else ascent - fontSize * config.mathAxisRatio
+	local labels = layoutMarks(sign.marks, "normal", fontSize, width / 2, y, config)
+	local box = groupBox(width, ascent, math.max(0, fontSize - ascent), labels)
+	box.payload.text = text
+	return box
+end
+
+-- Whether a sign is drawn in a font that the caller gave.
+local function hasOwnFont(sign: string, config: ResolvedConfig): boolean
+	local parts = COMPOSED[sign]
+	local text = if parts then parts[1].text else sign
+	return if SYMBOLS[text] then config.ownSymbol else config.ownNormal
 end
 
 local function layoutComposed(sign: string, fontSize: number, config: ResolvedConfig): Box
@@ -611,25 +636,35 @@ local function layoutComposed(sign: string, fontSize: number, config: ResolvedCo
 		local ruleWidth = math.max(1, width - 2 * inset)
 		table.insert(boxes, ruleBox(inset, em(fontSize, 0.8), ruleWidth, em(fontSize, 0.06, 1)))
 	end
-	return groupBox(width, ascent, descent, boxes)
+	local box = groupBox(width, ascent, descent, boxes)
+	box.payload.text = sign
+	return box
 end
 
 -- A prime is a superscript, but as large as the text beside it. It's the ' of the letters, which leans like them. The
 -- group is as tall as its ink, so that it neither makes the line taller nor pushes a subscript down.
 local function layoutPrime(fontSize: number, config: ResolvedConfig): Box
-	local size = fontSizeInPixels(fontSize * 1.4)
+	local size = math.round(fontSize * 1.4)
 	local label = textBox({ text = "'", font = config.fonts.italic }, "italic", size, config)
 	local ascent = em(fontSize, 0.4)
 	label.x = -em(fontSize, 0.1)
 	label.y = ascent + em(fontSize, 0.53) - label.ascent
-	return groupBox(math.max(0, label.width - em(fontSize, 0.03)), ascent, 0, { label })
+	local box = groupBox(math.max(0, label.width - em(fontSize, 0.03)), ascent, 0, { label })
+	box.payload.text = "′"
+	return box
 end
 
 local function layoutGlyph(node: MathParser.GlyphNode, fontSize: number, config: ResolvedConfig): Box
+	local sign = MathSigns.signs[node.text]
 	if node.text == "′" then
 		return layoutPrime(fontSize, config)
+	elseif sign ~= nil and not hasOwnFont(node.text, config) then
+		return layoutSign(node.text, sign, fontSize, config)
 	elseif COMPOSED[node.text] then
 		return layoutComposed(node.text, fontSize, config)
+	elseif node.style == "italic" and SYMBOLS[node.text] then
+		-- Greek letters slant in a formula, but not in a word.
+		return textBox({ text = node.text, font = config.greek }, "italic", fontSize, config)
 	end
 	local runs = splitByFont(node.text, pickFont(config, node.style), config.fonts)
 	if #runs == 1 then
@@ -909,7 +944,6 @@ local function layoutFrac(
 	local ruleGap = if hasBar then math.max(2, math.round(fontSize * 0.14)) else 0
 	local horizPad = if hasBar then math.max(2, math.round(fontSize * 0.12)) else 0
 	local sideGap = if hasBar then math.max(2, math.round(fontSize * 0.1)) else 0
-	local axisHeight = math.round(fontSize * config.mathAxisRatio)
 
 	local innerWidth = math.max(numBox.width, denBox.width)
 	local ruleWidth = innerWidth + horizPad * 2
@@ -926,9 +960,10 @@ local function layoutFrac(
 	denBox.y = denY
 
 	local totalHeight = denY + denHeight
-	local ruleCenterY = ruleY + ruleThickness * 0.5
 
-	local ascent = math.round(ruleCenterY + axisHeight)
+	-- Roblox moves text down to the next row of pixels, half a pixel on average. This puts the bar as low as the signs
+	-- beside it.
+	local ascent = math.round(ruleY + ruleThickness / 2 + fontSize * config.mathAxisRatio - 0.5)
 	local descent = math.max(0, totalHeight - ascent)
 
 	return {
@@ -1097,34 +1132,26 @@ local function layoutBigOp(
 	style: Style
 ): Box
 	local upper, lower, scriptSize = layoutScripts(node.upper, node.lower, fontSize, config)
-	local operator = OPERATORS[node.symbol]
+	local operator = MathSigns.operators[node.symbol]
 	if operator == nil then
 		-- Only in a tree made by hand.
 		local label = layoutGlyph({ kind = "Glyph", text = node.symbol, style = "op" }, fontSize, config)
 		return stackLimits(label, upper, lower, 0, 0)
 	end
 
-	-- The group is as large as the ink. The label around it is larger and sticks out.
-	local size = fontSizeInPixels(fontSize * (if style == "display" then operator.big else operator.small))
-	local width = math.ceil((operator.right - operator.left) * size)
-	local height = math.max(1, math.round((operator.bottom - operator.top) * size))
-	local label = textBox({ text = operator.text, font = OPERATOR_FONT }, "op", size, config)
-	label.x, label.y = math.round(-operator.left * size), math.round(-operator.top * size)
-	local parts = { label }
-	if operator.hasRing then
-		local thickness = em(fontSize, 0.06, 1)
-		local diameter = math.round(size * 0.3) + thickness
-		local ring = pathBox(MathShapes.ring(diameter, thickness), diameter, diameter, thickness, "")
-		ring.x, ring.y = math.round((width - diameter) / 2), math.round((height - diameter) / 2)
-		table.insert(parts, ring)
-	end
+	-- The group is as large as the ink, plus the room that LaTeX leaves at both sides. The labels stick out.
+	local scale = fontSize * (if style == "display" then 1 else operator.small)
+	local room = em(fontSize, 0.048)
+	local width, height = em(scale, operator.width, 1) + 2 * room, em(scale, operator.height, 1)
+	local labels = layoutMarks(operator.marks, "op", scale, width / 2, height / 2, config)
 	local ascent = math.round(height / 2) + em(fontSize, config.mathAxisRatio)
-	local base = groupBox(width, ascent, height - ascent, parts)
+	local base = groupBox(width, ascent, height - ascent, labels)
+	base.payload.text = node.symbol
 	if upper == nil and lower == nil then
 		return base
 	end
 
-	local lean = math.round((operator.lean or 0) * size)
+	local lean = math.round(operator.lean * scale)
 	if isStacked(node.limits or operator.limits, style) then
 		if upper ~= nil then
 			-- A prime ends at its baseline and would touch the sign.
@@ -1132,7 +1159,7 @@ local function layoutBigOp(
 		end
 		return stackLimits(base, upper, lower, em(fontSize, 0.03, 1), lean)
 	end
-	local x = width + em(fontSize, 0.06, 1)
+	local x = width - room + em(fontSize, 0.06, 1)
 	return attachScripts(base, upper, lower, {
 		supX = x,
 		subX = x - lean,
