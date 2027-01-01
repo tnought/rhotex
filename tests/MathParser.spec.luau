@@ -999,6 +999,15 @@ runTest("safety: max token limit truncates oversized input cleanly", function()
 	assertTrue(#MathParser.parse(longExpr, { maxTokens = 50 }).errors >= 1, "expected token limit error")
 end)
 
+runTest("safety: space behind the last token that fits is not over the limit", function()
+	for _, space in { " ", "\n", " \t\r\n " } do
+		local errors = MathParser.parse("a+b" .. space, { maxTokens = 3 }).errors
+		assertEq(#errors, 0, string.format("%q", space))
+	end
+	local errors = MathParser.parse("a+b  c", { maxTokens = 3 }).errors
+	assertEq(table.concat(errors, "; "), "Token limit (3) exceeded at position 6", "the first one lost")
+end)
+
 print(string.format("MathParser.spec: %d passed, %d failed", passed, failed))
 for _, msg in ipairs(failures) do
 	warn(msg)

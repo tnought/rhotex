@@ -365,15 +365,13 @@ local function tokenize(src: string, maxTokens: number, errors: { string }): { T
 	end
 
 	while i <= len do
-		if #tokens >= maxTokens then
-			table.insert(errors, string.format("Token limit (%d) exceeded at position %d", maxTokens, i))
-			break
-		end
-
 		local ch = string.sub(src, i, i)
 
 		if ch == " " or ch == "\t" or ch == "\n" or ch == "\r" then
 			i += 1
+		elseif #tokens >= maxTokens then
+			table.insert(errors, string.format("Token limit (%d) exceeded at position %d", maxTokens, i))
+			break
 		elseif ch == "~" then
 			-- In LaTeX a typed ~ is a space. The tilde relation is \sim.
 			push("command", " ", i, i)
