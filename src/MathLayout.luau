@@ -1,5 +1,4 @@
 --!strict
--- ReplicatedStorage/RhoTeX/MathLayout.luau
 -- Layer 2: AST -> coordinate-space BoxTree with one rule for each kind of node.
 
 local MathParser = require("./MathParser")
@@ -9,7 +8,7 @@ local MathSigns = require("./MathSigns")
 type AstNode = MathParser.AstNode
 type GlyphStyle = MathParser.GlyphStyle
 
-export type BoxKind = "Group" | "Text" | "Rule" | "SliceGlyph" | "Path" | "Fallback"
+export type BoxKind = "Group" | "Text" | "Rule" | "Path" | "Fallback"
 
 export type Box = {
 	kind: BoxKind,

@@ -439,6 +439,12 @@ runTest("commands: \\limits and \\nolimits choose where an operator's scripts go
 	checkTree("\\sum\\nolimits\\limits", "∑:always", 0)
 	checkTree("x\\limits_2", "[/x/ []_2]", 1)
 	checkTree("\\nolimits x", "[[] /x/]", 1)
+	-- An operator that isn't supported is no operator here, so this is listed although LaTeX accepts it.
+	assertEq(
+		table.concat(MathParser.parse("\\bigoplus\\limits_i").errors, "; "),
+		"\\limits without an operator at position 10",
+		"\\limits after an operator that isn't supported"
+	)
 end)
 
 runTest("commands: \\displaystyle and \\textstyle mark the rest of their row", function()
@@ -609,6 +615,167 @@ runTest("malformed: mismatched \\begin and \\end environment names", function()
 	local res = MathParser.parse("\\begin{pmatrix} 1 & 2 \\end{bmatrix}")
 	assertTrue(#res.errors >= 1, "expected mismatched environment error")
 	assertEq(res.ast.kind, "Matrix", "still produces Matrix node")
+end)
+
+runTest("malformed: a matrix without its \\end says so, wherever it stops", function()
+	local missing = "Missing \\end{pmatrix} for \\begin at position 1"
+	local unclosed = {
+		"\\begin{pmatrix}",
+		"\\begin{pmatrix} a",
+		"\\begin{pmatrix} a &",
+		"\\begin{pmatrix} a \\\\",
+		"\\begin{pmatrix} a & b \\\\ c",
+	}
+	for _, tex in unclosed do
+		local res = MathParser.parse(tex)
+		assertEq(table.concat(res.errors, "; "), missing, "errors of " .. tex)
+		assertEq(res.ast.kind, "Matrix", "node of " .. tex)
+	end
+end)
+
+runTest("malformed: a matrix without its \\end leaves the } of the group around it", function()
+	checkTree("\\frac{\\begin{matrix} a & b}{c}", "(⟪/a/ & /b/⟫)/(/c/)", 1)
+	assertEq(
+		MathParser.parse("\\frac{\\begin{matrix} a & b}{c}").errors[1],
+		"Missing \\end{matrix} for \\begin at position 7",
+		"message"
+	)
+	checkTree("x^{\\begin{pmatrix} a \\\\ b} + y", "[/x/^()⟪/a/ ; /b/⟫ + /y/]", 1)
+	checkTree("{\\begin{matrix} {a} & b} c", "[⟪/a/ & /b/⟫ /c/]", 1)
+	-- One group around two matrices ends both.
+	assertEq(
+		table.concat(MathParser.parse("{\\begin{pmatrix} \\begin{matrix} a } z").errors, "; "),
+		"Missing \\end{matrix} for \\begin at position 18; Missing \\end{pmatrix} for \\begin at position 2",
+		"two matrices in one group"
+	)
+	-- The price of the rule: inside a group, an extra } ends a matrix that has its \end too.
+	assertEq(
+		MathParser.parse("\\frac{\\begin{matrix} a } & b \\end{matrix}}{c}").errors[1],
+		"Missing \\end{matrix} for \\begin at position 7",
+		"an extra } in a matrix inside a group"
+	)
+end)
+
+runTest("malformed: a matrix without its \\end stops at the } of its group, wherever it stops", function()
+	for _, body in { "", " a", " a &", " a \\\\", " a & b \\\\ c" } do
+		local tex = "{\\begin{pmatrix}" .. body .. "} z"
+		local res = MathParser.parse(tex)
+		assertEq(
+			table.concat(res.errors, "; "),
+			"Missing \\end{pmatrix} for \\begin at position 2",
+			"errors of " .. tex
+		)
+		local row = res.ast :: MathParser.RowNode
+		assertEq(row.kind, "Row", "node of " .. tex)
+		assertEq(#row.children, 2, "the matrix and the z of " .. tex)
+		assertEq(row.children[1].kind, "Matrix", "first part of " .. tex)
+	end
+end)
+
+runTest("malformed: only the innermost group ends a matrix without its \\end", function()
+	checkTree("\\frac{x^{\\begin{matrix} a}}{b}", "(/x/^⟪/a/⟫)/(/b/)", 1)
+	assertEq(
+		MathParser.parse("\\frac{x^{\\begin{matrix} a}}{b}").errors[1],
+		"Missing \\end{matrix} for \\begin at position 10",
+		"message"
+	)
+end)
+
+-- Only a } ends a matrix without its \end. A \right doesn't, because a \right in a matrix is far more often a stray
+-- one in a matrix that has its \end, and taking it for the end would cost that matrix its other rows.
+runTest(
+	"malformed: a matrix without its \\end inside \\left...\\right runs to the end of the input",
+	function()
+		local res = MathParser.parse("\\left(\\begin{matrix}a\\right)+b")
+		assertEq(
+			table.concat(res.errors, "; "),
+			"Unexpected token '\\right' in matrix at position 22; "
+				.. "Missing \\end{matrix} for \\begin at position 7; "
+				.. "Missing matching \\right for \\left at position 1",
+			"errors"
+		)
+	end
+)
+
+runTest("malformed: a stray \\right in a matrix costs the matrix no row", function()
+	checkTree(
+		"\\left(\\begin{matrix}\\left[ a & b \\right] \\\\ c & d\\end{matrix}\\right)",
+		"⟦( ⟪⟦[ /a/ ⟧ & /b/ & ] ; /c/ & /d/⟫ )⟧",
+		2
+	)
+	checkTree(
+		"\\left(\\begin{matrix}a \\right] & b \\\\ c\\end{matrix}\\right)",
+		"⟦( ⟪/a/ & ] & /b/ ; /c/⟫ )⟧",
+		1
+	)
+	checkTree("{\\begin{matrix}a \\right] & b \\\\ c\\end{matrix}}", "⟪/a/ & ] & /b/ ; /c/⟫", 1)
+end)
+
+-- A ] is ordinary inside a matrix too, as in an interval, so this matrix also runs to the end of the input.
+runTest("malformed: a matrix without its \\end in the index of a root is the first error", function()
+	assertEq(
+		MathParser.parse("\\sqrt[\\begin{matrix}a]{x}").errors[1],
+		"Missing \\end{matrix} for \\begin at position 7",
+		"message"
+	)
+end)
+
+runTest("valid: braces and brackets inside a matrix that has its \\end don't end it", function()
+	local wellFormed = {
+		"\\begin{pmatrix} \\begin{matrix} a \\end{matrix} & b \\end{pmatrix}",
+		"\\frac{\\begin{matrix} {a} & b \\end{matrix}}{c}",
+		"{\\begin{matrix} \\{ a \\} & x^{2} \\end{matrix}}",
+		"\\left[ \\begin{matrix} \\left( a \\right) & b \\end{matrix} \\right]",
+		"\\left\\{ \\begin{matrix} a \\\\ b \\end{matrix} \\right.",
+	}
+	for _, tex in wellFormed do
+		assertEq(table.concat(MathParser.parse(tex).errors, "; "), "", "errors of " .. tex)
+	end
+end)
+
+runTest("malformed: with no group open, a } inside a matrix is skipped and the matrix goes on", function()
+	-- The } ends its cell, so an empty one follows it.
+	checkTree("\\begin{pmatrix} a } & b \\end{pmatrix}", "()⟪/a/ & [] & /b/⟫", 1)
+	assertEq(
+		MathParser.parse("\\begin{pmatrix} a } & b \\end{pmatrix}").errors[1],
+		"Unexpected token '}' in pmatrix at position 19",
+		"message"
+	)
+	-- A group that ended before the matrix is not open around it, even one without its }. \left...\right and the [ ]
+	-- of a root are no groups.
+	assertEq(
+		table.concat(MathParser.parse("{a} \\begin{pmatrix} a } & b \\end{pmatrix}").errors, "; "),
+		"Unexpected token '}' in pmatrix at position 23",
+		"after a closed group"
+	)
+	local afterBroken = MathParser.parse("{a & b} \\begin{pmatrix} a } & b \\end{pmatrix}").errors
+	assertEq(
+		afterBroken[#afterBroken],
+		"Unexpected token '}' in pmatrix at position 27",
+		"after a group without its }"
+	)
+	assertEq(
+		table.concat(MathParser.parse("\\left(\\begin{matrix} a } & b \\end{matrix}\\right)").errors, "; "),
+		"Unexpected token '}' in matrix at position 24",
+		"inside \\left...\\right"
+	)
+	assertEq(
+		table.concat(MathParser.parse("\\sqrt[\\begin{matrix} a } & b \\end{matrix}]{x}").errors, "; "),
+		"Unexpected token '}' in matrix at position 24",
+		"in the index of a root"
+	)
+end)
+
+runTest("malformed: \\end without a name, or with an empty one", function()
+	local res = MathParser.parse("\\begin{pmatrix} a \\end")
+	assertEq(table.concat(res.errors, "; "), "Expected environment name after \\end at position 19", "errors")
+	assertEq(res.ast.kind, "Matrix", "node")
+	local empty = MathParser.parse("\\begin{pmatrix} a \\end{}")
+	assertEq(
+		table.concat(empty.errors, "; "),
+		"Mismatched environment \\end{} for \\begin{pmatrix} at position 1",
+		"errors of an empty name"
+	)
 end)
 
 runTest("malformed: \\begin without environment group", function()

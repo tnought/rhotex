@@ -1,5 +1,4 @@
 --!strict
--- ReplicatedStorage/RhoTeX/MathSigns.luau
 -- Which font draws each sign, how large and where. No font in Roblox has all of LaTeX's signs in LaTeX's shapes, so each
 -- one comes from the font that draws it most like LaTeX. Layout turns these numbers into labels.
 

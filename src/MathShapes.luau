@@ -1,5 +1,4 @@
 --!strict
--- ReplicatedStorage/RhoTeX/MathShapes.luau
 -- Outlines of what no font draws at every size: root signs and tall brackets. Positions are pixels inside a box of
 -- the given width and height, and the middle of the stroke runs through them.
 

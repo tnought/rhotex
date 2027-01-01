@@ -1,5 +1,4 @@
 --!strict
--- ReplicatedStorage/RhoTeX/init.luau
 -- Public API: draws a subset of LaTeX math with ordinary Roblox UI objects.
 
 local MathParser = require("@self/MathParser")
@@ -29,10 +28,20 @@ export type RenderOptions = MathLayout.LayoutOptions & MathParser.ParseOptions &
 	renderers: Renderers?, -- for this formula only, instead of the registered ones
 }
 
+-- What `layout` gives: a formula's boxes and errors, with nothing drawn.
+export type Layout = {
+	box: Box, -- the box that render would draw, with its width, ascent and descent
+	-- What the parser couldn't read, and where a formula went over a limit. A command that RhoTeX doesn't support
+	-- isn't listed: it is a Fallback box, drawn as its source. A few things are listed all the same, because no box
+	-- stands in for them: such a command or a $ inside \text or \operatorname, an unknown bracket after \left, \middle,
+	-- \right or \big, and \limits or \nolimits after an operator that isn't supported.
+	errors: { string },
+}
+
 export type View = {
 	root: GuiObject, -- the formula, to move or anchor as you like
 	box: Box, -- its layout: width, ascent and descent help to line it up with other text
-	errors: { string }, -- what the parser couldn't read, empty when all is well
+	errors: { string }, -- the list that Layout describes
 	unmount: (self: View) -> (),
 }
 
@@ -42,9 +51,7 @@ local BOARD_LINE_THICKNESS = 0.06
 local RhoTeX = {}
 local fallbackMeasure: MeasureFallbackFn? = nil
 
--- SliceGlyph is reserved: layout makes no such boxes yet.
-local KINDS: { [string]: boolean } =
-	{ Text = true, Rule = true, Path = true, Group = true, Fallback = true, SliceGlyph = true }
+local KINDS: { [string]: boolean } = { Text = true, Rule = true, Path = true, Group = true, Fallback = true }
 
 -- A misspelled kind would be a handler that never runs.
 local function unknownKind(kind: string): string
@@ -57,6 +64,21 @@ end
 
 local function unmount(self: View)
 	self.root:Destroy()
+end
+
+-- Reads and measures `tex` without drawing it: to check a formula, to learn its size, or to read the text in it.
+-- With the same options, the box is the one render draws on a screen. On a SurfaceGui, render makes lines thicker
+-- unless `lineThickness` is given. It may yield like render, unless `measureText` is given.
+function RhoTeX.layout(tex: string, options: RenderOptions?): Layout
+	local result = MathParser.parse(tex, options)
+	local layoutOptions: MathLayout.LayoutOptions = options or {}
+	local own = if options then options.renderers else nil
+	-- A registered measure function belongs to the registered handler.
+	if fallbackMeasure and not layoutOptions.measureFallback and not (own and own.Fallback) then
+		layoutOptions = table.clone(layoutOptions)
+		layoutOptions.measureFallback = fallbackMeasure
+	end
+	return { box = MathLayout.layout(result.ast, layoutOptions), errors = result.errors }
 end
 
 -- Draws `tex` in `container`. Broken TeX isn't an error: what could be read is drawn, and the rest is listed in
@@ -75,20 +97,21 @@ function RhoTeX.render(container: Instance, tex: string, options: RenderOptions?
 			handlers[kind] = handler
 		end
 	end
-	local result = MathParser.parse(tex, options)
-	local layoutOptions: MathLayout.LayoutOptions = if options then table.clone(options) else {}
-	-- A registered measure function belongs to the registered handler.
-	if fallbackMeasure and not layoutOptions.measureFallback and not (own and own.Fallback) then
-		layoutOptions.measureFallback = fallbackMeasure
+	local layoutOptions = options
+	if isOnBoard(container) and not (options and options.lineThickness) then
+		local onBoard: RenderOptions = if options then table.clone(options) else {}
+		onBoard.lineThickness = BOARD_LINE_THICKNESS
+		layoutOptions = onBoard
 	end
-	if layoutOptions.lineThickness == nil and isOnBoard(container) then
-		layoutOptions.lineThickness = BOARD_LINE_THICKNESS
-	end
-	local box = MathLayout.layout(result.ast, layoutOptions)
-	local root = MathRenderer.render(box, color, handlers)
+	local result = RhoTeX.layout(tex, layoutOptions)
+	local root = MathRenderer.render(result.box, color, handlers)
 	root.Parent = container
-	return { root = root, box = box, errors = result.errors, unmount = unmount }
+	return { root = root, box = result.box, errors = result.errors, unmount = unmount }
 end
+
+-- The Font that a box's `payload.font` stands for. A Text or Fallback handler of your own draws with it, so that
+-- the text is as wide as it was measured.
+RhoTeX.resolveFontFace = MathLayout.resolveFontFace
 
 -- Changes how later calls to render draw one kind of box, in the whole game. A nil handler puts the built-in
 -- one back. `measure` goes with a Fallback handler and gives the size of its drawing for a TeX string. Both can

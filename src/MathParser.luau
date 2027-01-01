@@ -1,5 +1,4 @@
 --!strict
--- ReplicatedStorage/RhoTeX/MathParser.luau
 -- Layer 1: Pure-Luau LaTeX math-subset tokenizer and recursive-descent parser.
 
 export type GlyphStyle = "normal" | "italic" | "op"
@@ -102,6 +101,7 @@ type ParserState = {
 	readTo: number, -- last byte of the source that was read
 	depth: number,
 	maxDepth: number,
+	openGroups: number, -- {...} groups that are open around what is being read
 	upright: boolean, -- inside \mathrm
 	errors: { string },
 }
@@ -603,6 +603,14 @@ local function parseUnsupportedEnvironment(state: ParserState, envName: string, 
 	}
 end
 
+-- What ends a matrix: its \end, the end of the input, or the } of a group that is open around it. That } is left
+-- alone, so the group still closes. With no group open, a } is a stray one inside the matrix.
+local function endsMatrix(state: ParserState, tok: Token): boolean
+	return (tok.kind == "command" and tok.value == "end")
+		or tok.kind == "eof"
+		or (tok.kind == "rbrace" and state.openGroups > 0)
+end
+
 local function parseMatrix(state: ParserState, envName: string, startPos: number): AstNode
 	local delimSpec = MATRIX_DELIMS[envName]
 	if delimSpec == nil then
@@ -612,27 +620,8 @@ local function parseMatrix(state: ParserState, envName: string, startPos: number
 	local rows: { { AstNode } } = {}
 	local currentRow: { AstNode } = {}
 
-	while peek(state).kind ~= "eof" do
-		local tok = peek(state)
-		if tok.kind == "command" and tok.value == "end" then
-			consume(state)
-			local endName = readPlainGroup(state)
-			if endName ~= envName then
-				addError(
-					state,
-					string.format(
-						"Mismatched environment \\end{%s} for \\begin{%s} at position %d",
-						tostring(endName),
-						envName,
-						startPos
-					)
-				)
-			end
-			break
-		end
-
-		local cell = parseRow(state, false)
-		table.insert(currentRow, cell)
+	while not endsMatrix(state, peek(state)) do
+		table.insert(currentRow, parseRow(state, false))
 
 		local sep = peek(state)
 		if sep.kind == "amp" then
@@ -641,9 +630,30 @@ local function parseMatrix(state: ParserState, envName: string, startPos: number
 			consume(state)
 			table.insert(rows, currentRow)
 			currentRow = {}
-		elseif not (sep.kind == "command" and sep.value == "end") then
+		elseif not endsMatrix(state, sep) then
 			addUnexpected(state, sep, " in " .. envName)
 			consume(state)
+		end
+	end
+
+	local last = peek(state)
+	if last.kind ~= "command" then
+		addError(state, string.format("Missing \\end{%s} for \\begin at position %d", envName, startPos))
+	else
+		consume(state)
+		local endName = readPlainGroup(state)
+		if endName == nil then
+			addError(state, string.format("Expected environment name after \\end at position %d", last.pos))
+		elseif endName ~= envName then
+			addError(
+				state,
+				string.format(
+					"Mismatched environment \\end{%s} for \\begin{%s} at position %d",
+					endName,
+					envName,
+					startPos
+				)
+			)
 		end
 	end
 
@@ -707,7 +717,9 @@ parseArg = function(state: ParserState): AstNode
 
 	if tok.kind == "lbrace" then
 		consume(state)
+		state.openGroups += 1
 		local inner = parseRow(state, false)
+		state.openGroups -= 1
 		if peek(state).kind == "rbrace" then
 			consume(state)
 		else
@@ -1075,6 +1087,7 @@ function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
 		readTo = 0,
 		depth = 0,
 		maxDepth = limitOr(given.maxDepth, DEFAULT_MAX_DEPTH),
+		openGroups = 0,
 		upright = false,
 		errors = errors,
 	}

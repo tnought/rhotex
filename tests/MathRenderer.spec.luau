@@ -625,6 +625,167 @@ runTest("renderers: a Fallback handler doesn't get the size of the registered on
 	end)
 end)
 
+runTest("render needs no options", function()
+	local container = Instance.new("Frame")
+	local view = RhoTeX.render(container, "x+\\frac12")
+	assertEq(view.root.Parent, container, "mounted root")
+	assertEq(#view.errors, 0, "error count")
+	assertTrue(view.box.width > 0, "no width")
+end)
+
+runTest("render without options draws in black, and broken TeX still mounts", function()
+	local letter = RhoTeX.render(Instance.new("Frame"), "x")
+	assertEq((letter.root :: TextLabel).TextColor3, Color3.new(0, 0, 0), "color")
+	local container = Instance.new("Frame")
+	local broken = RhoTeX.render(container, "\\frac{a")
+	assertEq(broken.root.Parent, container, "mounted root")
+	assertTrue(#broken.errors > 0, "missing parse error")
+end)
+
+-- Everything in a box and the boxes inside it, to compare two layouts.
+local function describe(value: any): string
+	if type(value) ~= "table" then
+		return tostring(value)
+	end
+	local parts = {}
+	for key, item in pairs(value) do
+		table.insert(parts, `{key}={describe(item)}`)
+	end
+	table.sort(parts)
+	return "(" .. table.concat(parts, " ") .. ")"
+end
+
+runTest("layout gives the box and the errors that render gives", function()
+	local formulas = {
+		"x+y",
+		"\\frac{a}{b^2}",
+		"\\sqrt[3]{x}",
+		"\\left( \\sum_{k=1}^n k \\right)",
+		"\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}",
+		raw,
+		"x\\",
+		"\\begin{pmatrix} a",
+		"",
+	}
+	for _, tex in formulas do
+		local view = RhoTeX.render(Instance.new("Frame"), tex, options)
+		local result = RhoTeX.layout(tex, options)
+		assertEq(describe(result.box), describe(view.box), "boxes of " .. tex)
+		assertEq(table.concat(result.errors, "; "), table.concat(view.errors, "; "), "errors of " .. tex)
+	end
+	assertTrue(RhoTeX.layout("x+\\frac12").box.width > 0, "no width without options")
+end)
+
+-- layout has no container to look at. The number is the one docs/configuration.md gives for a SurfaceGui.
+runTest("layout gives the box of a formula on a board when told the board's line thickness", function()
+	local tex = "\\sqrt{\\frac{a}{b}}="
+	local plain: RhoTeX.RenderOptions = { measureText = fakeMeasure, fontSize = 64 }
+	local thick = table.clone(plain)
+	thick.lineThickness = 0.06
+	local onBoard = describe(RhoTeX.render(Instance.new("SurfaceGui"), tex, plain).box)
+	assertEq(describe(RhoTeX.layout(tex, thick).box), onBoard, "boxes on a board")
+	assertTrue(describe(RhoTeX.layout(tex, plain).box) ~= onBoard, "a board's box is the screen's")
+end)
+
+runTest("layout draws nothing", function()
+	local function drawn(): GuiObject
+		error("a handler ran")
+	end
+	local box = RhoTeX.layout("x+\\frac{a}{b}+\\foo", {
+		measureText = fakeMeasure,
+		renderers = { Text = drawn, Rule = drawn, Group = drawn, Fallback = drawn },
+	}).box
+	assertEq(box.kind, "Group", "kind")
+end)
+
+local function hasFallback(box: Box): boolean
+	if box.kind == "Fallback" then
+		return true
+	end
+	for _, child in ipairs(box.children or {}) do
+		if hasFallback(child) then
+			return true
+		end
+	end
+	return false
+end
+
+-- The list under "Not supported yet" in docs/latex-support.md. When RhoTeX learns to draw one of these, this test
+-- fails: take the command out of both lists.
+runTest("what the docs list as not supported yet is drawn as its source, and is no error", function()
+	local listed = {
+		"\\hat{x}",
+		"\\vec{v}",
+		"\\bar{x}",
+		"\\overline{AB}",
+		"\\dot{x}",
+		"\\tilde{x}",
+		"\\underbrace{a+b}",
+		"\\mathbf{v}",
+		"\\mathbb{R}",
+		"\\mathcal{L}",
+		"\\mathit{x}",
+		"\\mathsf{x}",
+		"\\textbf{bold}",
+		"\\color{red} x",
+		"\\textcolor{red}{x}",
+		"\\overset{a}{=}",
+		"\\stackrel{a}{=}",
+		"\\substack{a \\\\ b}",
+		"\\begin{aligned} a &= b \\end{aligned}",
+		"\\begin{align} a &= b \\end{align}",
+		"\\begin{array}{cc} a & b \\end{array}",
+		"\\boxed{x}",
+		"\\cancel{x}",
+		"\\phantom{x}",
+		"x \\mapsto y",
+		"a \\longrightarrow b",
+		"a \\oplus b",
+		"a \\otimes b",
+		"a \\star b",
+		"a^\\dagger",
+		"a \\not= b",
+		"a \\pmod{n}",
+		"\\ce{H2O}",
+	}
+	for _, tex in listed do
+		local result = RhoTeX.layout(tex, options)
+		assertEq(table.concat(result.errors, "; "), "", "errors of " .. tex)
+		assertTrue(hasFallback(result.box), "no Fallback in " .. tex)
+	end
+end)
+
+runTest("layout sizes a Fallback by the rule that render follows", function()
+	withRegistration("Fallback", function()
+		RhoTeX.registerRenderer("Fallback", image, measure)
+		assertEq(RhoTeX.layout(raw, options).box.width, metrics.width, "registered measure")
+
+		local own: RhoTeX.RenderOptions = { measureText = fakeMeasure, renderers = { Fallback = image } }
+		local ownWidth = RhoTeX.render(Instance.new("Frame"), raw, own).box.width
+		assertTrue(ownWidth ~= metrics.width, "registered measure used for another handler")
+		assertEq(RhoTeX.layout(raw, own).box.width, ownWidth, "handler of the call")
+
+		local sized: RhoTeX.RenderOptions = {
+			measureText = fakeMeasure,
+			measureFallback = function()
+				return { width = 42, ascent = 21, descent = 4 }
+			end,
+		}
+		assertEq(RhoTeX.layout(raw, sized).box.width, 42, "measure of the call")
+	end)
+	assertTrue(RhoTeX.layout(raw, options).box.width ~= metrics.width, "measure kept after the reset")
+end)
+
+runTest("resolveFontFace gives the font that was measured", function()
+	assertEq(RhoTeX.resolveFontFace, MathLayout.resolveFontFace, "same function")
+	local box = RhoTeX.layout("x", options).box
+	assertEq(
+		RhoTeX.resolveFontFace(box.payload.font),
+		MathLayout.resolveFontFace(box.payload.font),
+		"font of x"
+	)
+end)
+
 local function makeBox(kind: string): Box
 	-- Layout's BoxKind union only lists the built-in kinds.
 	return { kind = kind :: any, x = 3, y = 5, width = 12, ascent = 8, descent = 4, payload = {} }
@@ -664,15 +825,17 @@ runTest("a misspelled kind is refused, and the error points to the line that use
 	assertEq(MathRenderer.getHandlers().text, nil, "registered")
 end)
 
-runTest("the reserved kind SliceGlyph can be registered", function()
-	withRegistration("SliceGlyph", function()
-		RhoTeX.registerRenderer("SliceGlyph", image)
-		assertEq(
-			MathRenderer.render(makeBox("SliceGlyph"), color).ClassName,
-			"ImageLabel",
-			"registered class"
-		)
-	end)
+runTest("only the five kinds that layout makes can be registered", function()
+	for _, kind in { "Text", "Rule", "Path", "Group", "Fallback" } do
+		RhoTeX.registerRenderer(kind, image)
+		RhoTeX.registerRenderer(kind, nil)
+	end
+	for _, kind in { "SliceGlyph", "Diagram", "" } do
+		expectError(function()
+			RhoTeX.registerRenderer(kind, image)
+		end, "Unknown box kind")
+		assertEq(MathRenderer.getHandlers()[kind], nil, "registered " .. kind)
+	end
 end)
 
 runTest("the table of handlers can only be replaced, not changed", function()
@@ -752,10 +915,10 @@ runTest("a handler error reaches the caller without mounting a partial formula",
 	end, "image unavailable")
 end)
 
-runTest("a missing SliceGlyph handler names the kind and mounts nothing", function()
+runTest("a kind without a handler names the kind and mounts nothing", function()
 	checkHandlerError("Group", function(_box: Box, context: RhoTeX.RenderContext)
-		return context.renderBox(makeBox("SliceGlyph"))
-	end, "SliceGlyph")
+		return context.renderBox(makeBox("Sticker"))
+	end, "Sticker")
 end)
 
 runTest("only Fallback accepts a measure", function()

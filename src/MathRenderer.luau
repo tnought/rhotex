@@ -1,5 +1,4 @@
 --!strict
--- ReplicatedStorage/RhoTeX/MathRenderer.luau
 -- Layer 3: BoxTree -> GuiObjects, through one replaceable handler per kind of box.
 
 local MathLayout = require("./MathLayout")
