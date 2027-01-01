@@ -613,6 +613,15 @@ for tex, runs in labels do
 	end)
 end
 
+runTest("text: a lone sign in \\text or \\mathrm is spaced like a letter, as in LaTeX", function()
+	for _, sign in { ":", "+", "=", "(", ",", "×" } do
+		local tight = layout("a{" .. sign .. "}b").width
+		assertTrue(layout("a" .. sign .. "b").width > tight or sign == "(", sign .. " has a gap of its own")
+		assertEq(layout("a\\text{" .. sign .. "}b").width, tight, "\\text{" .. sign .. "}")
+		assertEq(layout("a\\mathrm{" .. sign .. "}b").width, tight, "\\mathrm{" .. sign .. "}")
+	end
+end)
+
 runTest("text: a word stays one label when its numbers share its font", function()
 	assertEq(drawnRuns(layout("\\text{Level 25}", { fonts = { normal = regular } })), "Level 25", "runs")
 end)

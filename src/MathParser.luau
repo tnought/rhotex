@@ -715,6 +715,12 @@ parseArg = function(state: ParserState): AstNode
 	return parseAtom(state)
 end
 
+-- A sign on its own in \text or \mathrm is spaced like a letter: 12\text{:}30. A row around it does that.
+local function asOrdinary(node: AstNode): AstNode
+	local isSign = node.kind == "Glyph" and utf8.len(node.text) == 1 and not string.find(node.text, "[%w ]")
+	return if isSign then { kind = "Row", children = { node } } else node
+end
+
 local KEEPS_BRACES = { Bracket = true, Delim = true, BigOp = true, Style = true }
 
 parseAtom = function(state: ParserState): AstNode
@@ -842,18 +848,20 @@ parseAtom = function(state: ParserState): AstNode
 			local body = parseArg(state)
 			state.depth -= 1
 			state.upright = outerUpright
-			return body
+			return asOrdinary(body)
 		elseif name == "text" or name == "operatorname" then
 			local isStarred = name == "operatorname" and peek(state).value == "*"
 			if isStarred then
 				consume(state)
 			end
 			local plain = readPlainGroup(state, name)
-			if plain ~= nil then
+			if plain ~= nil and name == "text" then
+				return asOrdinary({ kind = "Glyph", text = plain, style = "normal" })
+			elseif plain ~= nil then
 				return {
 					kind = "Glyph",
 					text = plain,
-					style = if name == "operatorname" then "op" else "normal",
+					style = "op",
 					limits = if isStarred then "auto" else nil,
 				}
 			end
