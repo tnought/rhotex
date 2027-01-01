@@ -2,8 +2,7 @@
 -- Six game screens with a formula in them. The formulas are built from the numbers the game itself uses, so players
 -- always read what they get. A seventh use, a class board on a 3D part, is in WorldChalkboard.luau.
 
-local RhoTeX = require("../src")
-local fitFormula = require("./FitFormula")
+local formulaSlot = require("./FormulaSlot")
 
 local INK = Color3.fromRGB(242, 245, 250)
 local BUTTON = Color3.fromRGB(52, 60, 80)
@@ -149,17 +148,13 @@ function GameScreens.mount(container: Instance): () -> ()
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.Parent = scroll
 
-	local views: { [GuiObject]: RhoTeX.View } = {}
+	local slots: { formulaSlot.FormulaSlot } = {}
 
-	-- Draws a formula in the middle of `stage`, in place of the one it had.
-	local function show(stage: GuiObject, tex: string, fontSize: number)
-		local old = views[stage]
-		if old then
-			old:unmount()
-		end
-		local view = RhoTeX.render(stage, tex, { fontSize = fontSize, color = INK })
-		fitFormula(view)
-		views[stage] = view
+	-- A place for a formula in the middle of `stage`.
+	local function addSlot(stage: GuiObject, fontSize: number): formulaSlot.FormulaSlot
+		local slot = formulaSlot(stage, { fontSize = fontSize, color = INK })
+		table.insert(slots, slot)
+		return slot
 	end
 
 	-- A button that raises a number by `step`, and starts over after `last`.
@@ -184,27 +179,30 @@ function GameScreens.mount(container: Instance): () -> ()
 	end
 
 	local tooltip = addCard(scroll, 1, "Damage tooltip")
+	local damage = addSlot(tooltip.stage, 28)
 	addStepper(tooltip, "Armor", 40, 20, 200, function(armor)
-		show(tooltip.stage, GameScreens.damage(armor), 28)
+		damage.show(GameScreens.damage(armor))
 	end)
 
 	local shop = addCard(scroll, 2, "Price of many levels")
+	local price = addSlot(shop.stage, 28)
 	addStepper(shop, "Levels", 25, 25, 100, function(levels)
-		show(shop.stage, GameScreens.price(levels), 28)
+		price.show(GameScreens.price(levels))
 	end)
 
 	local odds = addCard(scroll, 3, "Pet odds")
+	local chance = addSlot(odds.stage, 28)
 	addStepper(odds, "Eggs", 300, 100, 1000, function(eggs)
-		show(odds.stage, GameScreens.petOdds(eggs), 28)
+		chance.show(GameScreens.petOdds(eggs))
 	end)
 
 	local quiz = addCard(scroll, 4, "Quiz")
-	show(quiz.stage, GameScreens.QUESTION, 30)
+	addSlot(quiz.stage, 30).show(GameScreens.QUESTION)
 	for i, answer in ipairs(GameScreens.ANSWERS) do
 		-- A formula lets clicks through to the button it's on.
 		local button =
 			addButton(quiz.footer, "", UDim2.new((i - 1) / 3, 4 * (i - 1), 0, 0), UDim2.new(1 / 3, -8, 1, 0))
-		show(button, answer, 16)
+		addSlot(button, 16).show(answer)
 		button.Activated:Connect(function()
 			button.BackgroundColor3 = if i == 2 then RIGHT else WRONG
 		end)
@@ -219,17 +217,18 @@ function GameScreens.mount(container: Instance): () -> ()
 	top.BackgroundTransparency = 0
 	top.BackgroundColor3 = Color3.fromRGB(150, 96, 20)
 	top.BorderSizePixel = 0
+	local matrix = addSlot(lab.stage, 28)
 	addStepper(lab, "Angle", 30, 15, 345, function(degrees)
 		block.Rotation = -degrees -- Roblox turns clockwise, a rotation matrix counterclockwise
-		show(lab.stage, GameScreens.rotation(degrees), 28)
+		matrix.show(GameScreens.rotation(degrees))
 	end)
 
 	local reward = addCard(scroll, 6, "Daily reward")
-	show(reward.stage, GameScreens.REWARD, 28)
+	addSlot(reward.stage, 28).show(GameScreens.REWARD)
 
 	return function()
-		for _, view in views do
-			view:unmount()
+		for _, slot in slots do
+			slot.clear()
 		end
 		scroll:Destroy()
 	end

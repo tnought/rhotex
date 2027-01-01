@@ -23,8 +23,9 @@ local ROBLOX_GLOBALS: { [string]: any } = {
 	Vector2 = roblox.Vector2,
 }
 
--- Lune has Path2D without its points and Frame without its signals. These stand in for both, so the renderer's
--- spec can read the points back. That a line grows with a UIScale can only be seen in Studio.
+-- Lune has Path2D without its points, and UI objects without their signals and their size on screen. These stand in
+-- for them, so the renderer's spec can read the points back. What happens when a size changes can only be seen in
+-- Studio.
 ROBLOX_GLOBALS.Path2DControlPoint = {
 	new = function(position: any, leftTangent: any, rightTangent: any): any
 		return { Position = position, LeftTangent = leftTangent, RightTangent = rightTangent }
@@ -46,6 +47,14 @@ end)
 roblox.implementMethod("Frame", "GetPropertyChangedSignal", function(): any
 	return { Connect = function() end }
 end)
+for _, class in { "Frame", "TextLabel" } do
+	roblox.implementProperty(class, "AbsoluteSize", function(): any
+		return roblox.Vector2.new(400, 100)
+	end, function() end)
+	roblox.implementProperty(class, "Destroying", function(): any
+		return { Once = function() end }
+	end, function() end)
+end
 
 local function parentOf(path: string): string
 	return string.match(path, "^(.*)/[^/]+$") or "."

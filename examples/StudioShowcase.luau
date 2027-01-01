@@ -167,15 +167,24 @@ function StudioShowcase.start(): () -> ()
 		},
 	}
 
+	local activePage: Frame? = nil
 	local activeCleanup: (() -> ())? = nil
 	local buttons: { TextButton } = {}
 	local connections: { RBXScriptConnection } = {}
 
-	local function selectTab(index: number)
+	local function closePage()
 		if activeCleanup then
 			activeCleanup()
 			activeCleanup = nil
 		end
+		if activePage then
+			activePage:Destroy()
+			activePage = nil
+		end
+	end
+
+	local function selectTab(index: number)
+		closePage()
 
 		for i, button in ipairs(buttons) do
 			if i == index then
@@ -187,7 +196,20 @@ function StudioShowcase.start(): () -> ()
 			end
 		end
 
-		activeCleanup = tabs[index].mount(content)
+		-- Each page has a frame of its own, because it can still be waiting for a font when another tab is picked.
+		local page = Instance.new("Frame")
+		page.Name = "Page"
+		page.Size = UDim2.fromScale(1, 1)
+		page.BackgroundTransparency = 1
+		page.Parent = content
+		activePage = page
+
+		local cleanup = tabs[index].mount(page)
+		if activePage == page then
+			activeCleanup = cleanup
+		else
+			cleanup()
+		end
 	end
 
 	for index, tab in ipairs(tabs) do
@@ -250,10 +272,7 @@ function StudioShowcase.start(): () -> ()
 		for _, conn in ipairs(connections) do
 			conn:Disconnect()
 		end
-		if activeCleanup then
-			activeCleanup()
-			activeCleanup = nil
-		end
+		closePage()
 		cleanupWorld()
 		gui:Destroy()
 	end

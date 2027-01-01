@@ -107,30 +107,41 @@ See [`examples/WorldChalkboard.luau`](../examples/WorldChalkboard.luau) for a co
 | `view.errors` | `{ string }` | Parser errors with byte positions. Empty when the input parsed cleanly. |
 | `view:unmount()` | `(self: View) -> ()` | Calls `view.root:Destroy()`. Safe to call more than once. |
 
-When updating a formula inside an existing `Frame`, call `view:unmount()` on the previous view before rendering the replacement, and check `#view.errors` if the input can be malformed:
+To change the formula in an existing `Frame`, render the new one and then call `view:unmount()` on the one before it.
+`RhoTeX.render` can wait for a font, so a second change can come before the first is drawn, and an older formula can even finish last.
+Count the changes, as `newest` does here, so that only the newest formula stays.
+Check `#view.errors` if the input can be malformed:
 
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RhoTeX = require(ReplicatedStorage.RhoTeX)
 
-local function makeUpdater(stage: Frame, warningLabel: TextLabel)
-	local currentView: RhoTeX.View? = nil
+local function makeUpdater(stage: Frame, warningLabel: TextLabel): (tex: string) -> ()
+	local current: RhoTeX.View? = nil
+	local newest = 0
 
-	return function(tex: string): RhoTeX.View
-		if currentView then
-			currentView:unmount()
-		end
+	return function(tex)
+		newest += 1
+		local call = newest
 		local view = RhoTeX.render(stage, tex, { fontSize = 32, color = Color3.new(1, 1, 1) })
+		if call ~= newest then
+			view:unmount() -- a newer formula has taken its place
+			return
+		end
+
+		if current then
+			current:unmount()
+		end
+		current = view
 		view.root.AnchorPoint = Vector2.new(0.5, 0.5)
 		view.root.Position = UDim2.fromScale(0.5, 0.5)
 		warningLabel.Text = table.concat(view.errors, " | ")
-		currentView = view
-		return view
 	end
 end
 ```
 
+[`examples/FormulaSlot.luau`](../examples/FormulaSlot.luau) is a helper that does this, and also fits the formula into its frame.
 See [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau) for an interactive editor whose formulas always fit in their card.
 
 ## Baseline alignment and scaling

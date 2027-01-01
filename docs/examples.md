@@ -21,8 +21,9 @@ To live-sync edits instead of rebuilding, run `rojo serve examples.project.json`
 | --- | --- |
 | [`examples/FormulaGallery.luau`](../examples/FormulaGallery.luau) | The six formulas of `docs/example.png` and six equations for game UI, in light and dark card grids |
 | [`examples/GameScreens.luau`](../examples/GameScreens.luau) | Six game screens with a formula in them, built from the numbers the game itself uses: a damage tooltip, the price of many levels, pet odds, a quiz, a rotation matrix and a daily reward |
-| [`examples/FitFormula.luau`](../examples/FitFormula.luau) | A helper that centers a formula in its frame and shrinks it while the frame is too small, as on a phone; the gallery, the game screens, the reactive card and the player board use it |
-| [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau) | Replacing formulas with `view:unmount()`, fitting wide and tall ones into the card, and displaying `view.errors` |
+| [`examples/FitFormula.luau`](../examples/FitFormula.luau) | A helper that centers a formula in its frame and shrinks it while the frame is too small, as on a phone; the gallery and `FormulaSlot` use it |
+| [`examples/FormulaSlot.luau`](../examples/FormulaSlot.luau) | A helper for a formula that changes: only the newest one stays, also when two changes come while a font is loading; the game screens, the reactive card and the player board use it |
+| [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau) | Replacing a formula while the player types, fitting wide and tall ones into the card, and displaying `view.errors` |
 | [`examples/InlineBaseline.luau`](../examples/InlineBaseline.luau) | Aligning a formula inline with a `TextLabel` via `view.box.ascent` and an optional baseline guide line |
 | [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) | The default fonts compared with Merriweather's old-style digits (`fonts.digit`) and with Source Sans Pro, `Font.fromId`, custom scales, and a rounded `"Rule"` handler for one formula |
 | [`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) | Commands of your own: a `\coin` badge, and `\key{E}` as a keycap with its argument read from `box.payload.rawTex`, for some formulas (`options.renderers` and `options.measureFallback`) or for the whole game |
@@ -32,41 +33,38 @@ To live-sync edits instead of rebuilding, run `rojo serve examples.project.json`
 | [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau) | Checking a formula before anyone sees it, without creating UI: `MathParser.parse` for errors, and an offline `MathLayout.layout` for fallbacks and the size |
 | [`examples/StudioShowcase.luau`](../examples/StudioShowcase.luau) | Tabbed Studio runner with all nine views, in a list that scrolls on phones, plus the 3D world demos |
 
-## Recipe 1: Updating formulas cleanly (`view:unmount()` and `view.errors`)
+## Recipe 1: Formulas that change (`FormulaSlot` and `view.errors`)
 
-When a formula changes dynamically (a quiz question, live stat tooltip, or player preview), unmount the previous `View` before rendering the next one, fit it into its frame with a `UIScale`, and inspect `view.errors`:
+A formula that changes, such as a quiz question, a live stat tooltip or a player's preview, has to take the place of the one before it.
+`RhoTeX.render` can wait for a font, so a second change can come before the first is drawn, and without care both formulas stay on screen.
+The helper in [`examples/FormulaSlot.luau`](../examples/FormulaSlot.luau) keeps only the newest one:
 
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local RhoTeX = require(ReplicatedStorage.RhoTeX)
-local fitFormula = require(ReplicatedStorage.FitFormula)
+local formulaSlot = require(ReplicatedStorage.FormulaSlot)
 
-local function createFormulaSlot(stage: Frame, errorLabel: TextLabel)
-	local currentView: RhoTeX.View? = nil
+local function previewInput(input: TextBox, stage: Frame, errorLabel: TextLabel)
+	local slot = formulaSlot(stage, { fontSize = 34, color = Color3.new(1, 1, 1) })
 
-	local function setFormula(tex: string): RhoTeX.View
-		if currentView then
-			currentView:unmount()
+	local function update()
+		local view = slot.show(input.Text)
+		if view then
+			errorLabel.Text = table.concat(view.errors, " | ")
 		end
-
-		local view = RhoTeX.render(stage, tex, {
-			fontSize = 34,
-			color = Color3.new(1, 1, 1),
-		})
-		fitFormula(view)
-		errorLabel.Text = table.concat(view.errors, " | ")
-		currentView = view
-		return view
 	end
-
-	return setFormula
+	input:GetPropertyChangedSignal("Text"):Connect(update)
+	update()
 end
 ```
 
-`fitFormula` is the helper in [`examples/FitFormula.luau`](../examples/FitFormula.luau).
-Copy it into your game and point its `require` to RhoTeX.
-It centers the formula, and shrinks it while its frame is too small, also when the frame changes its size later, as when a phone is turned.
+`slot.show` returns the new `View`, or nil if a newer formula has taken its place before it was drawn.
+`slot.clear()` takes the formula away.
+[Getting started](getting-started.md#return-value-view-and-updating-formulas) shows the same without a helper.
+
+`FormulaSlot` fits each formula into its frame with the helper in [`examples/FitFormula.luau`](../examples/FitFormula.luau).
+Copy both into your game and point their `require` lines to RhoTeX.
+`FitFormula` centers the formula, and shrinks it while its frame is too small, also when the frame changes its size later, as when a phone is turned.
 Give the frame a size of its own: one with `AutomaticSize` would follow the formula instead.
 
 Full interactive version: [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau).

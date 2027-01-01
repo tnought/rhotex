@@ -90,7 +90,7 @@ Note: in Roblox Studio, `TextService:FilterStringAsync()` returns the input stri
 
 ## Reference client script
 
-Pair the server `Script` above with a `LocalScript` that previews the author's own typing locally, mirrors the 60-second cooldown in the button label, and replaces the shared board cleanly via `view:unmount()` when `ShowFormula` fires:
+Pair the server `Script` above with a `LocalScript` that previews the author's own typing locally, mirrors the 60-second cooldown in the button label, and replaces the formula on the shared board when `ShowFormula` fires:
 
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -110,25 +110,39 @@ local function bindFormulaBoard(
 	boardStage: Frame,
 	statusLabel: TextLabel
 )
-	local previewView: RhoTeX.View? = nil
-	local boardView: RhoTeX.View? = nil
-	local lastSentAt: number? = nil
+	-- Shows one formula at a time. Drawing can wait for a font, so an older formula can finish after a newer one.
+	local function makeSlot(stage: Frame): (tex: string) -> RhoTeX.View?
+		local current: RhoTeX.View? = nil
+		local newest = 0
 
-	local function mountCentered(stage: Frame, tex: string, previous: RhoTeX.View?): RhoTeX.View
-		if previous then
-			previous:unmount()
+		return function(tex)
+			newest += 1
+			local call = newest
+			local view = RhoTeX.render(stage, tex, { fontSize = 30, color = Color3.new(1, 1, 1) })
+			if call ~= newest then
+				view:unmount()
+				return nil
+			end
+
+			if current then
+				current:unmount()
+			end
+			current = view
+			view.root.AnchorPoint = Vector2.new(0.5, 0.5)
+			view.root.Position = UDim2.fromScale(0.5, 0.5)
+			return view
 		end
-		local view = RhoTeX.render(stage, tex, { fontSize = 30, color = Color3.new(1, 1, 1) })
-		view.root.AnchorPoint = Vector2.new(0.5, 0.5)
-		view.root.Position = UDim2.fromScale(0.5, 0.5)
-		return view
 	end
 
+	local showPreview = makeSlot(previewStage)
+	local showOnBoard = makeSlot(boardStage)
+	local lastSentAt: number? = nil
+
 	input:GetPropertyChangedSignal("Text"):Connect(function()
-		previewView = mountCentered(previewStage, input.Text, previewView)
-		statusLabel.Text = if previewView and #previewView.errors > 0
-			then previewView.errors[1]
-			else "Local preview only until submitted."
+		local view = showPreview(input.Text)
+		if view then
+			statusLabel.Text = view.errors[1] or "Local preview only until submitted."
+		end
 	end)
 
 	submitButton.Activated:Connect(function()
@@ -146,8 +160,7 @@ local function bindFormulaBoard(
 	end)
 
 	showFormula.OnClientEvent:Connect(function(tex: unknown)
-		if type(tex) == "string" then
-			boardView = mountCentered(boardStage, tex, boardView)
+		if type(tex) == "string" and showOnBoard(tex) then
 			statusLabel.Text = "Board updated."
 		end
 	end)

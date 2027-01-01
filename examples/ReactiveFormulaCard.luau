@@ -1,13 +1,12 @@
 --!strict
--- Dynamic formula container showing clean replacement via `view:unmount()`,
+-- Dynamic formula container showing clean replacement (see FormulaSlot.luau),
 -- formulas that always fit in the card, and non-fatal parser diagnostics from `view.errors`.
 
-local RhoTeX = require("../src")
-local fitFormula = require("./FitFormula")
+local formulaSlot = require("./FormulaSlot")
 
 export type FormulaCard = {
 	frame: Frame,
-	setFormula: (tex: string) -> RhoTeX.View,
+	setFormula: (tex: string) -> (),
 	destroy: () -> (),
 }
 
@@ -54,19 +53,13 @@ function ReactiveFormulaCard.create(parent: Instance, initialTex: string?, optio
 	errorLabel.AutoLocalize = false
 	errorLabel.Parent = frame
 
-	local currentView: RhoTeX.View? = nil
+	local slot = formulaSlot(stage, { fontSize = fontSize, color = color })
 
-	local function setFormula(tex: string): RhoTeX.View
-		if currentView then
-			currentView:unmount()
-			currentView = nil
+	local function setFormula(tex: string)
+		local view = slot.show(tex)
+		if not view then
+			return -- a newer formula has taken its place
 		end
-
-		local view = RhoTeX.render(stage, tex, {
-			fontSize = fontSize,
-			color = color,
-		})
-		fitFormula(view)
 
 		if #view.errors == 0 then
 			errorLabel.TextColor3 = Color3.fromRGB(122, 210, 152)
@@ -75,18 +68,12 @@ function ReactiveFormulaCard.create(parent: Instance, initialTex: string?, optio
 			errorLabel.TextColor3 = Color3.fromRGB(255, 168, 120)
 			errorLabel.Text = table.concat(view.errors, " | ")
 		end
-
-		currentView = view
-		return view
 	end
 
 	setFormula(initialTex or [[E = mc^2]])
 
 	local function destroy()
-		if currentView then
-			currentView:unmount()
-			currentView = nil
-		end
+		slot.clear()
 		frame:Destroy()
 	end
 

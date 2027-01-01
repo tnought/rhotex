@@ -1,7 +1,9 @@
 --!strict
--- The formulas in examples/: the numbers in them are right, and none of them falls back to raw code.
+-- The formulas in examples/: the numbers in them are right, and none of them falls back to raw code. And the helper
+-- for formulas that change.
 
 local FormulaGallery = require("../examples/FormulaGallery")
+local formulaSlot = require("../examples/FormulaSlot")
 local GameScreens = require("../examples/GameScreens")
 local MathLayout = require("../src/MathLayout")
 local MathParser = require("../src/MathParser")
@@ -75,6 +77,47 @@ runTest("game screens: every step of every button is drawn", function()
 	for _, answer in GameScreens.ANSWERS do
 		checkDrawn(answer)
 	end
+end)
+
+-- Shows a and then b in one slot. Both wait for their font, and get it in the given order.
+local function showTwo(order: { number }, beforeFonts: ((slot: formulaSlot.FormulaSlot) -> ())?): { Instance }
+	local stage = Instance.new("Frame")
+	local slot = formulaSlot(stage, {
+		measureText = function(text, _font, size)
+			coroutine.yield()
+			return { width = #text * size / 2, height = size }
+		end,
+	})
+	local waiting: { thread } = {}
+	for i, tex in { "a", "b" } do
+		waiting[i] = coroutine.create(function()
+			slot.show(tex)
+		end)
+		coroutine.resume(waiting[i])
+	end
+	if beforeFonts then
+		beforeFonts(slot)
+	end
+	for _, i in order do
+		coroutine.resume(waiting[i])
+		assertEq(coroutine.status(waiting[i]), "dead", "drawn")
+	end
+	return stage:GetChildren()
+end
+
+runTest("formula slot: the newest formula stays, whichever gets its font first", function()
+	for _, order in { { 1, 2 }, { 2, 1 } } do
+		local shown = showTwo(order)
+		assertEq(#shown, 1, "formulas on screen")
+		assertEq((shown[1] :: TextLabel).Text, "b", "the one that stays")
+	end
+end)
+
+runTest("formula slot: a formula that is still waiting when the slot is cleared never shows", function()
+	local shown = showTwo({ 1, 2 }, function(slot)
+		slot.clear()
+	end)
+	assertEq(#shown, 0, "formulas on screen")
 end)
 
 print(string.format("Examples.spec: %d passed, %d failed", passed, failed))

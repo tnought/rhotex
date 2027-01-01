@@ -89,7 +89,7 @@ Set `ZIndexBehavior = Enum.ZIndexBehavior.Sibling` on script-created `ScreenGui`
 Runnable `--!strict` Luau scripts live in [`examples/`](examples/) and are checked by CI (formatting, linting, strict types under both solvers, and Rojo build):
 
 - **Game screens**: [`GameScreens.luau`](examples/GameScreens.luau) (a damage tooltip, the price of many levels, pet odds, a quiz, a rotation matrix and a daily reward)
-- **2D UI**: [`FormulaGallery.luau`](examples/FormulaGallery.luau), [`ReactiveFormulaCard.luau`](examples/ReactiveFormulaCard.luau), [`InlineBaseline.luau`](examples/InlineBaseline.luau), and [`FitFormula.luau`](examples/FitFormula.luau) (keeps a formula inside its frame, on a phone too)
+- **2D UI**: [`FormulaGallery.luau`](examples/FormulaGallery.luau), [`ReactiveFormulaCard.luau`](examples/ReactiveFormulaCard.luau), [`InlineBaseline.luau`](examples/InlineBaseline.luau), and two helpers: [`FitFormula.luau`](examples/FitFormula.luau) (keeps a formula inside its frame, on a phone too) and [`FormulaSlot.luau`](examples/FormulaSlot.luau) (for a formula that changes)
 - **Typography and custom renderers**: [`TypographyAndRules.luau`](examples/TypographyAndRules.luau) and [`CustomFallbackRenderer.luau`](examples/CustomFallbackRenderer.luau)
 - **3D world and player input**: [`WorldChalkboard.luau`](examples/WorldChalkboard.luau), [`PlayerFormulaBoardServer.luau`](examples/PlayerFormulaBoardServer.luau), and [`PlayerFormulaBoardClient.luau`](examples/PlayerFormulaBoardClient.luau)
 - **Headless validation**: [`HeadlessValidation.luau`](examples/HeadlessValidation.luau) (parses and estimates layout bounds in Lune without Roblox Studio)

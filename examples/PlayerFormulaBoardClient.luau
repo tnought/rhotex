@@ -2,12 +2,11 @@
 -- Client companion to PlayerFormulaBoardServer:
 -- - Local preview updates immediately and surfaces `view.errors` (visible only to the author).
 -- - Submit enforces a matching 60-second client UI cooldown (server still enforces the real gate).
--- - Broadcasts from `ShowFormula` cleanly replace the shared board via `view:unmount()`.
+-- - Broadcasts from `ShowFormula` cleanly replace the formula on the shared board (see FormulaSlot.luau).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local RhoTeX = require("../src")
-local fitFormula = require("./FitFormula")
+local formulaSlot = require("./FormulaSlot")
 
 local COOLDOWN_SECONDS = 60
 local MAX_LENGTH = 200
@@ -134,28 +133,20 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 	local _, previewStage = makePanel(3, "Local preview (only you see this)")
 	local _, boardStage = makePanel(4, "Shared board (server-filtered broadcast)")
 
-	local previewView: RhoTeX.View? = nil
-	local boardView: RhoTeX.View? = nil
+	local ink = Color3.fromRGB(240, 244, 252)
+	local preview = formulaSlot(previewStage, { fontSize = 30, color = ink })
+	local board = formulaSlot(boardStage, { fontSize = 30, color = ink })
 	local lastSentAt: number? = nil
 	local alive = true
 
-	local function renderInto(stage: Frame, tex: string, previous: RhoTeX.View?): RhoTeX.View
-		if previous then
-			previous:unmount()
-		end
-		local view = RhoTeX.render(stage, tex, {
-			fontSize = 30,
-			color = Color3.fromRGB(240, 244, 252),
-		})
-		fitFormula(view)
-		return view
-	end
-
 	local function updatePreview()
-		previewView = renderInto(previewStage, input.Text, previewView)
-		if previewView and #previewView.errors > 0 then
+		local view = preview.show(input.Text)
+		if not view then
+			return -- a newer formula has taken its place
+		end
+		if #view.errors > 0 then
 			statusLabel.TextColor3 = Color3.fromRGB(255, 168, 120)
-			statusLabel.Text = previewView.errors[1]
+			statusLabel.Text = view.errors[1]
 		elseif #input.Text > MAX_LENGTH then
 			statusLabel.TextColor3 = Color3.fromRGB(255, 168, 120)
 			statusLabel.Text = `Too long ({#input.Text}/{MAX_LENGTH} bytes)`
@@ -201,12 +192,10 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 	end)
 
 	local showConn = showFormula.OnClientEvent:Connect(function(tex: unknown)
-		if type(tex) ~= "string" then
-			return
+		if type(tex) == "string" and board.show(tex) then
+			statusLabel.TextColor3 = Color3.fromRGB(122, 210, 152)
+			statusLabel.Text = "Board updated."
 		end
-		boardView = renderInto(boardStage, tex, boardView)
-		statusLabel.TextColor3 = Color3.fromRGB(122, 210, 152)
-		statusLabel.Text = "Board updated."
 	end)
 
 	return function()
@@ -214,14 +203,8 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 		textConn:Disconnect()
 		submitConn:Disconnect()
 		showConn:Disconnect()
-		if previewView then
-			previewView:unmount()
-			previewView = nil
-		end
-		if boardView then
-			boardView:unmount()
-			boardView = nil
-		end
+		preview.clear()
+		board.clear()
 		root:Destroy()
 	end
 end
