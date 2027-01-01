@@ -1,0 +1,13 @@
+[package]
+name = "tnought/rhotex"
+description = "LaTeX math, drawn natively in Roblox with ordinary UI objects."
+version = "0.1.0"
+license = "MIT"
+authors = ["tnought"]
+realm = "shared"
+registry = "https://github.com/UpliftGames/wally-index"
+repository = "https://github.com/tnought/rhotex"
+include = ["src", "src/**", "default.project.json", "wally.toml", "LICENSE", "README.md"]
+exclude = ["**"]
+
+[dependencies]
