@@ -722,13 +722,18 @@ parseArg = function(state: ParserState): AstNode
 	return parseAtom(state)
 end
 
--- A sign on its own in \text or \mathrm is spaced like a letter: 12\text{:}30. A row around it does that.
+local KEEPS_BRACES = { Bracket = true, Delim = true, BigOp = true, Style = true }
+
+-- The braces of \text and \mathrm do what other braces do (see parseAtom): 12\text{:}30 has no gaps, and a script
+-- after \mathrm{\sum_i} isn't one of its limits. A row around what is in them does that. A word needs none.
 local function asOrdinary(node: AstNode): AstNode
 	local isSign = node.kind == "Glyph" and utf8.len(node.text) == 1 and not string.find(node.text, "[%w ]")
-	return if isSign then { kind = "Row", children = { node } } else node
+	local isOperator = node.kind == "Glyph" and node.style == "op"
+	if isSign or isOperator or KEEPS_BRACES[node.kind] then
+		return { kind = "Row", children = { node } }
+	end
+	return node
 end
-
-local KEEPS_BRACES = { Bracket = true, Delim = true, BigOp = true, Style = true }
 
 local function isPrime(tok: Token): boolean
 	return tok.kind == "symbol" and (tok.value == "'" or tok.value == "′")

@@ -472,6 +472,15 @@ runTest("valid: braces end an operator, so a script after them is not one of its
 	checkTree("{\\bigl(} {\\left(x\\right)}", "[[open(*1.2] [⟦( /x/ )⟧]]", 0)
 end)
 
+runTest("valid: the braces of \\mathrm end what other braces end", function()
+	checkTree("\\mathrm{\\displaystyle} x", "[[display] /x/]", 0)
+	checkTree("\\mathrm{\\sum_a^b} x", "[[∑^b_a] /x/]", 0)
+	checkTree("\\mathrm{\\sum}_i", "[∑]_/i/", 0)
+	checkTree("\\mathrm{\\lim}_x", "[lim:auto]_/x/", 0)
+	checkTree("\\mathrm{\\langle} \\mathrm{\\left(x\\right)}", "[[open⟨*1] [⟦( x )⟧]]", 0)
+	checkTree("\\mathrm{kg}_1 \\mathrm{x}^2", "[kg_1 x^2]", 0)
+end)
+
 runTest("valid: cells of a matrix and of cases", function()
 	checkTree("\\begin{pmatrix} 1 & 2 \\\\ 3 \\end{pmatrix}", "()⟪1 & 2 ; 3⟫", 0)
 	checkTree("\\begin{matrix} a & \\\\ & b \\end{matrix}", "⟪/a/ & [] ; [] & /b/⟫", 0)
