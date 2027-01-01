@@ -113,6 +113,7 @@ local builtins: RendererRegistry = {
 	Path = renderPath,
 	Group = renderGroup,
 }
+table.freeze(builtins)
 -- Never changed, only replaced: a formula that is being drawn keeps the handlers it started with.
 local currentHandlers = builtins
 local MathRenderer = {}
@@ -122,8 +123,9 @@ MathRenderer.thicknessFor = thicknessFor
 
 -- Replaces the handler for a kind of box. nil puts the built-in one back.
 function MathRenderer.register(kind: string, handler: RenderHandler?)
-	currentHandlers = table.clone(currentHandlers)
-	currentHandlers[kind] = handler or builtins[kind]
+	local handlers = table.clone(currentHandlers)
+	handlers[kind] = handler or builtins[kind]
+	currentHandlers = table.freeze(handlers)
 end
 
 function MathRenderer.getHandlers(): RendererRegistry

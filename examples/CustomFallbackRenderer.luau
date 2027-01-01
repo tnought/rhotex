@@ -6,7 +6,6 @@
 -- The cards pass both in the options of each formula. To have the commands in every formula of your game, call
 -- CustomFallbackRenderer.register() once when it starts.
 
-local MathLayout = require("../src/MathLayout")
 local RhoTeX = require("../src")
 
 local KEY_PATTERN = "^\\key{(.*)}$"
@@ -70,7 +69,7 @@ local function renderFallbackBadge(box: RhoTeX.Box, context: RhoTeX.RenderContex
 	return nil
 end
 
-local function measureFallbackBadge(rawTex: string, fontSize: number): MathLayout.FallbackMetrics?
+local function measureFallbackBadge(rawTex: string, fontSize: number): RhoTeX.FallbackMetrics?
 	if rawTex == "\\coin" then
 		local size = math.round(fontSize * 0.9)
 		return {
@@ -187,7 +186,7 @@ function CustomFallbackRenderer.mount(container: Instance): () -> ()
 			fontSize = 32,
 			color = ink,
 			renderers = renderers,
-			measureFallback = function(rawTex: string, fontSize: number): MathLayout.FallbackMetrics?
+			measureFallback = function(rawTex: string, fontSize: number): RhoTeX.FallbackMetrics?
 				if rawTex ~= "\\coin" then
 					return nil
 				end

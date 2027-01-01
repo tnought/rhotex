@@ -4,7 +4,6 @@
 -- with a "Rule" handler for one formula.
 
 local RhoTeX = require("../src")
-local MathLayout = require("../src/MathLayout")
 
 local SOURCE_SANS = "rbxasset://fonts/families/SourceSansPro.json"
 local MERRIWEATHER = "rbxasset://fonts/families/Merriweather.json"
@@ -25,7 +24,7 @@ function TypographyAndRules.makeCreatorStoreFont(
 	assetId: number,
 	weight: Enum.FontWeight?,
 	style: Enum.FontStyle?
-): MathLayout.FontSpec
+): RhoTeX.FontSpec
 	return {
 		family = "",
 		fontFace = Font.fromId(assetId, weight or Enum.FontWeight.Regular, style or Enum.FontStyle.Normal),

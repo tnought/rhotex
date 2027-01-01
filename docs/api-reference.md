@@ -10,7 +10,10 @@ Most callers only need the top-level `RhoTeX` module (`src/init.luau`); the lowe
 ```luau
 export type Box = MathLayout.Box
 export type Fonts = MathLayout.Fonts
+export type FontSpec = MathLayout.FontSpec
+export type MeasureFn = MathLayout.MeasureFn
 export type MeasureFallbackFn = MathLayout.MeasureFallbackFn
+export type FallbackMetrics = MathLayout.FallbackMetrics
 export type RenderContext = MathRenderer.RenderContext
 export type RenderHandler = MathRenderer.RenderHandler
 
@@ -48,6 +51,7 @@ Parses `tex`, lays out the AST, renders the box tree into Roblox `GuiObject` ins
 - Snapshots `options.color` and active renderer handlers before layout begins.
 - Draws each kind of box with its handler in `options.renderers` if supplied; otherwise with the one registered with `RhoTeX.registerRenderer`, or the built-in one.
 - Uses `options.measureFallback` if supplied; otherwise uses the measurer registered with `RhoTeX.registerRenderer("Fallback", ...)`, if any. That one isn't used together with `options.renderers.Fallback`.
+- Raises an error for an unknown kind in `options.renderers`, such as `text` instead of `Text`.
 
 ### `RhoTeX.registerRenderer`
 
@@ -61,6 +65,7 @@ To change the look of one formula only, use `options.renderers`.
 - Pass `handler = nil` to restore the built-in handler (and clear the registered `Fallback` measurer when `kind == "Fallback"`).
 - Only `kind == "Fallback"` accepts `measure`; passing `measure` for any other kind raises `"Only Fallback accepts a measure function"`.
 - Registering a new `"Fallback"` handler with `measure == nil` clears any previously registered `"Fallback"` measurer.
+- Raises an error for an unknown kind, such as `"text"` instead of `"Text"`. For boxes of your own, which a `"Group"` handler can draw with `context.renderBox`, use `MathRenderer.register`.
 
 ---
 
@@ -246,8 +251,8 @@ export type RendererRegistry = { [string]: RenderHandler }
 
 ### Functions
 
-- `MathRenderer.register(kind: string, handler: RenderHandler?)` — Replaces the active handler for `kind` by cloning the registry table. Passing `nil` restores the built-in handler (if one exists for `kind`).
-- `MathRenderer.getHandlers(): RendererRegistry` — Returns the current immutable handler table snapshot.
+- `MathRenderer.register(kind: string, handler: RenderHandler?)` — Replaces the active handler for `kind` by cloning the registry table. Passing `nil` restores the built-in handler (if one exists for `kind`). Accepts any kind, and doesn't change the measurer registered with `RhoTeX.registerRenderer("Fallback", ...)`.
+- `MathRenderer.getHandlers(): RendererRegistry` — Returns the current handlers, by kind. The table is frozen, and registering a handler makes a new one.
 - `MathRenderer.render(box: Box, color: Color3, registry: RendererRegistry?): GuiObject` — Renders `box` (and recursively its `children` via `context.renderBox`) using `registry` or the current active handlers, sets `Position` and `Size` on every returned `GuiObject`, and returns the unparented root `GuiObject`.
 
 ---

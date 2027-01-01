@@ -416,17 +416,57 @@ local function makeBox(kind: string): Box
 end
 
 runTest("a new kind can be drawn unparented and removed", function()
-	withRegistration("Diagram", function()
-		local box = makeBox("Diagram")
-		MathRenderer.register("Diagram", image)
-		local object = MathRenderer.render(box, color)
-		assertEq(object.ClassName, "ImageLabel", "registered class")
-		assertEq(object.Parent, nil, "detached root")
-		checkPlacement(box, object)
-		MathRenderer.register("Diagram", nil)
-		expectError(function()
-			MathRenderer.render(box, color)
-		end, "Diagram")
+	local box = makeBox("Diagram")
+	MathRenderer.register("Diagram", image)
+	local object = MathRenderer.render(box, color)
+	assertEq(object.ClassName, "ImageLabel", "registered class")
+	assertEq(object.Parent, nil, "detached root")
+	checkPlacement(box, object)
+	MathRenderer.register("Diagram", nil)
+	expectError(function()
+		MathRenderer.render(box, color)
+	end, "Diagram")
+end)
+
+runTest("a misspelled kind is refused, and the error points to the line that used it", function()
+	local container = Instance.new("Frame")
+	local calls: { () -> () } = {
+		function()
+			RhoTeX.registerRenderer("text", image)
+		end,
+		function()
+			RhoTeX.registerRenderer("text", nil)
+		end,
+		function()
+			RhoTeX.render(container, "x", { measureText = fakeMeasure, renderers = { text = image } :: any })
+		end,
+	}
+	for _, call in calls do
+		expectError(call, 'Unknown box kind "text"')
+		expectError(call, "MathRenderer.spec")
+	end
+	assertEq(#container:GetChildren(), 0, "formulas drawn")
+	assertEq(MathRenderer.getHandlers().text, nil, "registered")
+end)
+
+runTest("the reserved kind SliceGlyph can be registered", function()
+	withRegistration("SliceGlyph", function()
+		RhoTeX.registerRenderer("SliceGlyph", image)
+		assertEq(
+			MathRenderer.render(makeBox("SliceGlyph"), color).ClassName,
+			"ImageLabel",
+			"registered class"
+		)
+	end)
+end)
+
+runTest("the table of handlers can only be replaced, not changed", function()
+	assertTrue(table.isfrozen(MathRenderer.getHandlers()), "before registering")
+	withRegistration("Rule", function()
+		local before = MathRenderer.getHandlers()
+		RhoTeX.registerRenderer("Rule", image)
+		assertTrue(table.isfrozen(MathRenderer.getHandlers()), "after registering")
+		assertTrue(before.Rule ~= image and MathRenderer.getHandlers().Rule == image, "a new table")
 	end)
 end)
 
@@ -472,14 +512,13 @@ runTest("returning nil gives every kind its own built-in drawing", function()
 end)
 
 runTest("returning nil for a kind without a built-in renderer names the kind", function()
-	withRegistration("Diagram", function()
-		MathRenderer.register("Diagram", function()
-			return nil
-		end)
-		expectError(function()
-			MathRenderer.render(makeBox("Diagram"), color)
-		end, "Diagram")
+	MathRenderer.register("Diagram", function()
+		return nil
 	end)
+	expectError(function()
+		MathRenderer.render(makeBox("Diagram"), color)
+	end, "Diagram")
+	MathRenderer.register("Diagram", nil)
 end)
 
 runTest("a non-GuiObject instance is rejected before mounting", function()

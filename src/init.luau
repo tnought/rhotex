@@ -8,7 +8,10 @@ local MathRenderer = require("@self/MathRenderer")
 
 export type Box = MathLayout.Box
 export type Fonts = MathLayout.Fonts
+export type FontSpec = MathLayout.FontSpec
+export type MeasureFn = MathLayout.MeasureFn
 export type MeasureFallbackFn = MathLayout.MeasureFallbackFn
+export type FallbackMetrics = MathLayout.FallbackMetrics
 export type RenderContext = MathRenderer.RenderContext
 export type RenderHandler = MathRenderer.RenderHandler
 
@@ -36,6 +39,17 @@ export type View = {
 local RhoTeX = {}
 local fallbackMeasure: MeasureFallbackFn? = nil
 
+-- SliceGlyph is reserved: layout makes no such boxes yet.
+local KINDS: { [string]: boolean } =
+	{ Text = true, Rule = true, Path = true, Group = true, Fallback = true, SliceGlyph = true }
+
+-- A misspelled kind would be a handler that never runs.
+local function checkKind(kind: string)
+	if not KINDS[kind] then
+		error(`Unknown box kind "{kind}": use Text, Rule, Path, Group or Fallback`, 3)
+	end
+end
+
 local function unmount(self: View)
 	self.root:Destroy()
 end
@@ -50,6 +64,7 @@ function RhoTeX.render(container: Instance, tex: string, options: RenderOptions?
 	if own then
 		handlers = table.clone(handlers)
 		for kind, handler in pairs(own :: { [string]: RenderHandler }) do
+			checkKind(kind)
 			handlers[kind] = handler
 		end
 	end
@@ -70,6 +85,7 @@ end
 -- one back. `measure` goes with a Fallback handler and gives the size of its drawing for a TeX string. Both can
 -- return nil for a formula they don't know, and it's then drawn as if they weren't there.
 function RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure: MeasureFallbackFn?)
+	checkKind(kind)
 	if kind == "Fallback" then
 		fallbackMeasure = if handler then measure else nil
 	elseif measure then

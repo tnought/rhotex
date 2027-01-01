@@ -19,13 +19,13 @@ So do infinite ones, except that `math.huge` switches off the limits `maxDepth` 
 | `mathAxisRatio` | `number?` | `0.25` | Fraction bar height above the baseline as a share of the current text size. Tall brackets, big operators, and matrices are centered on it too. |
 | `maxDepth` | `number?` | `16` | Maximum nesting depth across braces, fractions, scripts, roots, `\left...\right`, matrices, and `\mathrm`. Deeper groups render as `Fallback` source text and append an error to `view.errors`. |
 | `maxTokens` | `number?` | `512` | Maximum tokens read from the source (each letter, number, command, brace, operator, or symbol counts as one). Remaining input is skipped and reported in `view.errors`. |
-| `measureText` | `MeasureFn?` | Built-in cached `TextService` measurer | Custom text measurement callback `(text, font, fontSize) -> { width, height }`. |
-| `measureFallback` | `MeasureFallbackFn?` | Registered `Fallback` measurer, if any | Per-call size override `(rawTex, fontSize) -> { width, ascent, descent }?` for `Fallback` boxes. Takes precedence over a measurer passed to `RhoTeX.registerRenderer`. |
+| `measureText` | `RhoTeX.MeasureFn?` | Built-in cached `TextService` measurer | Custom text measurement callback `(text, font, fontSize) -> { width, height }`. |
+| `measureFallback` | `RhoTeX.MeasureFallbackFn?` | Registered `Fallback` measurer, if any | Per-call size override `(rawTex, fontSize) -> { width, ascent, descent }?` for `Fallback` boxes. Takes precedence over a measurer passed to `RhoTeX.registerRenderer`. |
 | `renderers` | `RhoTeX.Renderers?` | The handlers registered with `RhoTeX.registerRenderer`, or the built-in ones | Handlers that draw the boxes of this formula only, by kind: `Text`, `Rule`, `Path`, `Group`, `Fallback`. See [Custom renderers](custom-renderers.md). |
 
 ## Font specs and Creator Store fonts
 
-Each entry in `options.fonts` is a `FontSpec` table:
+Each entry in `options.fonts` is a `RhoTeX.FontSpec` table:
 
 ```luau
 export type FontSpec = {

@@ -109,7 +109,7 @@ Open `rhotex-examples.rbxlx` in Studio and press Play. See [Examples](docs/examp
 | [Getting started](docs/getting-started.md) | Installation, containers, client vs server rendering, scaling, and baseline alignment |
 | [Examples](docs/examples.md) | Runnable `--!strict` scripts in [`examples/`](examples/), practical UI recipes, and the Studio showcase place (`examples.project.json`) |
 | [LaTeX support](docs/latex-support.md) | Every supported command, TeX spacing rules, fallbacks, and broken input |
-| [Configuration](docs/configuration.md) | All 12 render options, `FontSpec` and `Font.fromId`, digit fonts, and custom text measurement |
+| [Configuration](docs/configuration.md) | Every render option, `FontSpec` and `Font.fromId`, digit fonts, and custom text measurement |
 | [Custom renderers](docs/custom-renderers.md) | `options.renderers`, `RhoTeX.registerRenderer`, `Box` payloads, the `\coin` example, and `EditableImage` integration |
 | [Player input safety](docs/player-input-safety.md) | Roblox `TextService:FilterStringAsync()` rules, rate limiting, and a complete server script |
 | [API reference](docs/api-reference.md) | Public functions and strict Luau types across `RhoTeX`, `MathParser`, `MathLayout`, `MathRenderer`, and `MathShapes` |
