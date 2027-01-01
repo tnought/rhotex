@@ -1114,7 +1114,7 @@ for _, tex in { "\\sqrt{x}", "\\sqrt{\\frac{a}{b}}", "\\sqrt[3]{x}", "\\sqrt[n+1
 			assertEq(bar.x + bar.width, root.width, "right edge")
 			assertEq(sign.y + height(sign), height(root), "the sign reaches the bottom")
 			assertEq(body.y + body.ascent, root.ascent, "baseline")
-			assertEq(bar.ascent, sign.payload.thickness, "one thickness")
+			assertEq(bar.ascent, sign.payload.lines[1].thickness, "one thickness")
 			local fraction = childrenOf(layout("\\frac{a}{b}", { fontSize = size }))
 			assertEq(bar.ascent, fraction[2].ascent, "as thick as a fraction's rule")
 		end)
@@ -1147,9 +1147,48 @@ runTest("root: a fraction inside gets a sign as tall as itself", function()
 	assertEq(height(tall) - height(short), height(layout("\\frac{a}{b}")) - 24, "extra height")
 	assertEq(tall.width, short.width, "same width")
 	for _, sign in { short, tall } do
-		for i, point in ipairs(sign.payload.points) do
-			assertTrue(point.x >= 0 and point.x <= sign.width, "x of point " .. i)
-			assertTrue(point.y >= 0 and point.y <= height(sign), "y of point " .. i)
+		for _, line in ipairs(sign.payload.lines) do
+			for i, point in ipairs(line.points) do
+				assertTrue(point.x >= 0 and point.x <= sign.width, "x of point " .. i)
+				assertTrue(point.y >= 0 and point.y <= height(sign), "y of point " .. i)
+			end
+		end
+	end
+end)
+
+runTest("root: the sign has LaTeX's proportions, with a heavier stroke going down", function()
+	-- In LaTeX the sign is 0.833 wide, the stroke that goes down 0.09 thick, and the others 0.04. At the same height of
+	-- capitals, LaTeX's size is 0.8654 of ours.
+	for _, size in { 8, 14, 24, 40, 100 } do
+		for _, tex in { "\\sqrt{x}", "\\sqrt{\\frac{a}{b}}" } do
+			local label = tex .. " at size " .. size
+			local sign = rootParts(layout(tex, { fontSize = size })).sign
+			assertEq(sign.width, math.round(0.833 * 0.8654 * size), "width of " .. label)
+			assertEq(#sign.payload.lines, 2, "lines of " .. label)
+			local thin, heavy = sign.payload.lines[1], sign.payload.lines[2]
+			local wanted = math.max(thin.thickness, 0.09 * 0.8654 * size)
+			assertTrue(math.abs(heavy.thickness - wanted) <= 0.001 * size, "heavy stroke of " .. label)
+			local hook, foot = thin.points[2], thin.points[3]
+			for i, point in ipairs(heavy.points) do
+				local share = (point.y - hook.y) / (foot.y - hook.y)
+				local x = hook.x + (foot.x - hook.x) * share
+				assertTrue(share >= 0 and share <= 1, `end {i} between hook and foot in {label}`)
+				assertTrue(math.abs(point.x - x) <= 0.02 * size, `end {i} on the thin line in {label}`)
+			end
+		end
+	end
+end)
+
+runTest("root: an index ends just before the long stroke, however tall the root is", function()
+	for _, tex in { "\\sqrt[3]{x}", "\\sqrt[n+100]{x}", "\\sqrt[n]{\\frac{1}{1 + \\frac{1}{x}}}" } do
+		for _, size in { 14, 24, 40, 100 } do
+			local parts = rootParts(layout(tex, { fontSize = size }))
+			local index, sign = parts.index :: Box, parts.sign
+			local foot, tip = sign.payload.lines[1].points[3], sign.payload.lines[1].points[4]
+			local share = (foot.y - (index.y + height(index) - sign.y)) / (foot.y - tip.y)
+			local stroke = sign.x + foot.x + (tip.x - foot.x) * share
+			local gap = stroke - index.x - index.width
+			assertTrue(gap >= 0.02 * size - 0.001 and gap <= 0.02 * size + 1, `{tex} at size {size}: {gap}`)
 		end
 	end
 end)
@@ -1183,10 +1222,12 @@ local function inkOf(box: Box): { left: number, right: number, top: number, bott
 		assertTrue(part.width >= 1 and height(part) >= 1, part.kind .. " has a size")
 		ink.left, ink.right = math.min(ink.left, x), math.max(ink.right, x + part.width)
 		ink.top, ink.bottom = math.min(ink.top, y), math.max(ink.bottom, y + height(part))
-		local points: { any } = part.payload.points or {}
-		for i, point in ipairs(points) do
-			assertTrue(point.x >= 0 and point.x <= part.width, "x of point " .. i)
-			assertTrue(point.y >= 0 and point.y <= height(part), "y of point " .. i)
+		local lines: { any } = part.payload.lines or {}
+		for _, line in ipairs(lines) do
+			for i, point in ipairs(line.points) do
+				assertTrue(point.x >= 0 and point.x <= part.width, "x of point " .. i)
+				assertTrue(point.y >= 0 and point.y <= height(part), "y of point " .. i)
+			end
 		end
 	end)
 	return ink

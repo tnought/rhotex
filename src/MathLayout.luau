@@ -495,14 +495,8 @@ local function ruleBox(x: number, y: number, width: number, height: number): Box
 	}
 end
 
--- `text` is the character that the line stands for.
-local function pathBox(
-	points: { MathShapes.Point },
-	width: number,
-	height: number,
-	thickness: number,
-	text: string
-): Box
+-- `text` is the character that the lines stand for.
+local function pathBox(lines: { MathShapes.Line }, width: number, height: number, text: string): Box
 	return {
 		kind = "Path",
 		x = 0,
@@ -510,7 +504,7 @@ local function pathBox(
 		width = width,
 		ascent = height,
 		descent = 0,
-		payload = { points = points, thickness = thickness, text = text },
+		payload = { lines = lines, text = text },
 		children = nil,
 	}
 end
@@ -713,7 +707,10 @@ local function drawBracket(symbol: string, height: number, fontSize: number): Bo
 	else
 		local weight = math.max(1, fontSize * 0.07)
 		local points, pathWidth = MathShapes.bracket(symbol, fontSize, height, weight)
-		return if points then pathBox(points, pathWidth, height, weight, symbol) else nil
+		if points == nil then
+			return nil
+		end
+		return pathBox({ { points = points, thickness = weight } }, pathWidth, height, symbol)
 	end
 	local box = groupBox(width, height, 0, rules)
 	box.payload.text = symbol -- the character that the rules stand for
@@ -1180,17 +1177,19 @@ local function layoutSqrt(
 	local thickness = em(fontSize, LINE_THICKNESS, 1)
 	local gap = em(fontSize, if style == "display" then 0.06 else 0.03, 1)
 	local pad = em(fontSize, 0.06, 1)
-	local signWidth = em(fontSize, 0.54)
 	local height = thickness + gap + body.ascent + body.descent
+	local lines, signWidth = MathShapes.root(fontSize, height, thickness)
 
-	-- An index sits on the hook and reaches a little over the sign. What sticks out moves the root right or down.
+	-- An index sits on the hook and ends just before the long stroke. What sticks out moves the root right or down.
 	local index: Box? = nil
 	local left, top = 0, 0
 	if node.index ~= nil then
 		local indexSize = childFontSize(fontSize, 0.55, config.minFontSize)
 		local box = layoutNode(node.index, indexSize, config, "script")
-		local reach = em(fontSize, 0.36)
-		local bottom = height - math.round(math.min(height * 0.45, fontSize * 0.55)) - em(fontSize, 0.02)
+		local hook, foot, tip = lines[1].points[2], lines[1].points[3], lines[1].points[4]
+		local bottom = math.round(hook.y - fontSize * 0.02)
+		local stroke = foot.x + (tip.x - foot.x) * (foot.y - bottom) / (foot.y - tip.y)
+		local reach = math.floor(stroke - fontSize * 0.02)
 		left = math.max(0, box.width - reach)
 		top = math.max(0, box.ascent + box.descent - bottom)
 		box.x = left + reach - box.width
@@ -1198,7 +1197,7 @@ local function layoutSqrt(
 		index = box
 	end
 
-	local sign = pathBox(MathShapes.root(fontSize, height, thickness), signWidth, height, thickness, "√")
+	local sign = pathBox(lines, signWidth, height, "√")
 	sign.x, sign.y = left, top
 	-- The bar starts inside the end of the sign, so there's no gap between them.
 	local overlap = math.floor(thickness / 2)

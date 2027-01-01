@@ -85,27 +85,33 @@ end
 -- Points and handles are shares of the frame, so they follow a UIScale by themselves. The thickness doesn't.
 local function renderPath(box: Box, context: RenderContext): GuiObject
 	local width, height = box.width, box.ascent + box.descent
-	local payload = box.payload
+	local lines: { MathShapes.Line } = box.payload.lines
 	local frame = transparentFrame()
 
-	local points: { Path2DControlPoint } = {}
-	for i, point in ipairs(payload.points :: { MathShapes.Point }) do
-		points[i] = Path2DControlPoint.new(
-			UDim2.fromScale(point.x / width, point.y / height),
-			UDim2.fromScale(point.inX / width, point.inY / height),
-			UDim2.fromScale(point.outX / width, point.outY / height)
-		)
+	local paths: { Path2D } = {}
+	for i, line in ipairs(lines) do
+		local points: { Path2DControlPoint } = {}
+		for j, point in ipairs(line.points) do
+			points[j] = Path2DControlPoint.new(
+				UDim2.fromScale(point.x / width, point.y / height),
+				UDim2.fromScale(point.inX / width, point.inY / height),
+				UDim2.fromScale(point.outX / width, point.outY / height)
+			)
+		end
+		local path = Instance.new("Path2D")
+		path.Color3 = context.color
+		path.Thickness = thicknessFor(line.thickness)
+		path:SetControlPoints(points)
+		path.Parent = frame
+		paths[i] = path
 	end
-	local path = Instance.new("Path2D")
-	path.Color3 = context.color
-	path.Thickness = thicknessFor(payload.thickness)
-	path:SetControlPoints(points)
-	path.Parent = frame
 
 	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		local drawnHeight = frame.AbsoluteSize.Y
 		if drawnHeight > 0 then
-			path.Thickness = thicknessFor(payload.thickness * drawnHeight / height)
+			for i, path in ipairs(paths) do
+				path.Thickness = thicknessFor(lines[i].thickness * drawnHeight / height)
+			end
 		end
 	end)
 	return frame

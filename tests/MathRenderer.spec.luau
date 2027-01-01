@@ -157,14 +157,14 @@ end)
 local classes: { [string]: string } =
 	{ Group = "Frame", Rule = "Frame", Text = "TextLabel", Fallback = "TextLabel", Path = "Frame" }
 
-local function checkPath(box: Box, path: Path2D)
+local function checkPath(box: Box, line: any, path: Path2D)
 	assertEq(path.ClassName, "Path2D", "path class")
 	assertEq(path.Color3, color, "path color")
-	local thickness = MathRenderer.thicknessFor(box.payload.thickness)
+	local thickness = MathRenderer.thicknessFor(line.thickness)
 	assertTrue(math.abs(path.Thickness - thickness) < 0.001, "path thickness") -- an instance keeps 32 bits of it
 	local points = path:GetControlPoints()
-	assertEq(#points, #box.payload.points, "point count")
-	for i, point in ipairs(box.payload.points) do
+	assertEq(#points, #line.points, "point count")
+	for i, point in ipairs(line.points) do
 		local position = (points[i] :: any).Position
 		assertTrue(math.abs(position.X.Scale * box.width - point.x) < 0.01, "x of point " .. i)
 		assertTrue(
@@ -183,8 +183,10 @@ local function checkTree(box: Box, object: GuiObject)
 	end
 	local children = object:GetChildren()
 	if box.kind == "Path" then
-		assertEq(#children, 1, "path count")
-		checkPath(box, children[1] :: Path2D)
+		assertEq(#children, #box.payload.lines, "path count")
+		for i, line in ipairs(box.payload.lines) do
+			checkPath(box, line, children[i] :: Path2D)
+		end
 		return
 	end
 	local boxes = box.children or {}

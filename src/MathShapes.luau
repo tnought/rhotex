@@ -13,6 +13,8 @@ export type Point = {
 	outY: number,
 }
 
+export type Line = { points: { Point }, thickness: number }
+
 -- `t` is the thickness of the line.
 type Outline = (width: number, height: number, t: number, em: number) -> { Point }
 
@@ -22,15 +24,27 @@ local function at(x: number, y: number, inX: number?, inY: number?, outX: number
 	return { x = x, y = y, inX = inX or 0, inY = inY or 0, outX = outX or 0, outY = outY or 0 }
 end
 
--- The sign without its bar. The hook at the left keeps its size however tall the root gets.
-function MathShapes.root(em: number, height: number, thickness: number): { Point }
-	local hook = math.min(height * 0.45, em * 0.55)
+-- The sign without its bar, and the width it takes up: a line from the hook at the left over the foot to the bar, and a
+-- heavier one where it goes down. The proportions are LaTeX's. The hook keeps its size however tall the root gets.
+function MathShapes.root(em: number, height: number, thickness: number): ({ Line }, number)
+	local width = math.round(em * 0.72)
+	local hook, foot = height - math.min(height * 0.5, em * 0.415), height - thickness
 	return {
-		at(em * 0.03, height - hook + em * 0.07),
-		at(em * 0.14, height - hook),
-		at(em * 0.30, height - thickness),
-		at(em * 0.54, thickness / 2),
-	}
+		{
+			points = {
+				at(em * 0.073, hook + em * 0.078),
+				at(em * 0.175, hook),
+				at(em * 0.325, foot),
+				at(width, thickness / 2),
+			},
+			thickness = thickness,
+		},
+		{
+			points = { at(em * 0.19, hook + em * 0.02), at(em * 0.318, foot - em * 0.02) },
+			thickness = math.max(thickness, em * 0.078),
+		},
+	},
+		width
 end
 
 -- Brackets that open to the right. The width is a share of the text size plus a share of the height.
