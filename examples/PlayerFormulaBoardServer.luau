@@ -14,7 +14,7 @@ local MAX_LENGTH = 200
 
 local PlayerFormulaBoardServer = {}
 
--- Avoids server-side font measurement when extracting text for filtering.
+-- The server only reads the text of a formula, so it doesn't measure any.
 local function zeroMeasure()
 	return { width = 0, height = 0 }
 end
@@ -35,14 +35,10 @@ PlayerFormulaBoardServer.drawnText = drawnText
 
 -- Filters the source and the drawn text in one call, so each submission counts once.
 local function passesFilter(tex: string, userId: number): boolean
-	local folder = Instance.new("Folder")
 	local ok, unchanged = pcall(function()
-		local view = RhoTeX.render(folder, tex, { measureText = zeroMeasure })
-		local text = `{tex} {drawnText(view.box)}`
-		view:unmount()
+		local text = `{tex} {drawnText(RhoTeX.layout(tex, { measureText = zeroMeasure }).box)}`
 		return TextService:FilterStringAsync(text, userId):GetNonChatStringForBroadcastAsync() == text
 	end)
-	folder:Destroy()
 	return ok and unchanged
 end
 

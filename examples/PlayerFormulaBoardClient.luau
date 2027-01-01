@@ -1,17 +1,32 @@
 --!strict
 -- Client companion to PlayerFormulaBoardServer:
--- - Local preview updates immediately and surfaces `view.errors` (visible only to the author).
+-- - Local preview updates immediately and surfaces `view.errors` (visible only to the author), and says when a
+--   command isn't supported and will be shown as it was typed.
 -- - Submit enforces a matching 60-second client UI cooldown (server still enforces the real gate).
 -- - Broadcasts from `ShowFormula` cleanly replace the formula on the shared board (see FormulaSlot.luau).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local RhoTeX = require("../src")
 local formulaSlot = require("./FormulaSlot")
 
 local COOLDOWN_SECONDS = 60
 local MAX_LENGTH = 200
 
 local PlayerFormulaBoardClient = {}
+
+-- True if a part of the formula isn't supported. Such a part is no error: it is drawn as it was typed.
+local function hasUnsupported(box: RhoTeX.Box): boolean
+	if box.kind == "Fallback" then
+		return true
+	end
+	for _, child in ipairs(box.children or {}) do
+		if hasUnsupported(child) then
+			return true
+		end
+	end
+	return false
+end
 
 function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 	local submitFormula = ReplicatedStorage:WaitForChild("SubmitFormula") :: RemoteEvent
@@ -145,15 +160,23 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 		if not view or lastSentAt ~= sentBefore then
 			return -- a newer formula has taken its place, or this one was sent while its font loaded
 		end
+		local isCoolingDown = lastSentAt ~= nil and os.clock() - lastSentAt < COOLDOWN_SECONDS
+		local ready = if isCoolingDown then "Ready after the cooldown." else "Ready to submit."
 		if #view.errors > 0 then
 			statusLabel.TextColor3 = Color3.fromRGB(255, 168, 120)
 			statusLabel.Text = view.errors[1]
 		elseif #input.Text > MAX_LENGTH then
 			statusLabel.TextColor3 = Color3.fromRGB(255, 168, 120)
 			statusLabel.Text = `Too long ({#input.Text}/{MAX_LENGTH} bytes)`
+		elseif not string.find(input.Text, "%S") then
+			statusLabel.TextColor3 = Color3.fromRGB(168, 178, 198)
+			statusLabel.Text = "Type a formula to submit."
+		elseif hasUnsupported(view.box) then
+			statusLabel.TextColor3 = Color3.fromRGB(240, 208, 120)
+			statusLabel.Text = `{ready} A command that isn't supported is shown as typed.`
 		else
 			statusLabel.TextColor3 = Color3.fromRGB(168, 178, 198)
-			statusLabel.Text = "Ready to submit."
+			statusLabel.Text = ready
 		end
 	end
 
@@ -178,7 +201,7 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 		statusLabel.Text = "Sent to server for filtering..."
 
 		task.spawn(function()
-			while alive do
+			while alive and lastSentAt == sentAt do
 				local remaining = math.ceil(COOLDOWN_SECONDS - (os.clock() - sentAt))
 				if remaining <= 0 then
 					submitButton.Text = "Submit to board"

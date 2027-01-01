@@ -1,10 +1,9 @@
 --!strict
--- Pure headless usage of MathParser and MathLayout without creating any UI instances:
--- - Validate LaTeX syntax and find unknown commands (Fallback) before rendering.
--- - Estimate pixel box dimensions offline with a deterministic fixed-width measurer.
+-- RhoTeX.layout reads and measures a formula without creating any UI instances:
+-- - Find broken LaTeX and commands that aren't supported (Fallback boxes) before drawing.
+-- - Estimate the size of a formula with a fixed-width measurer, which never waits for a font.
 
-local MathLayout = require("../src/MathLayout")
-local MathParser = require("../src/MathParser")
+local RhoTeX = require("../src")
 
 export type ValidationOptions = {
 	allowFallbacks: boolean?,
@@ -27,10 +26,14 @@ export type BoxEstimate = {
 
 local HeadlessValidation = {}
 
--- Lays a formula out without touching TextService: every character counts as 0.55 of the text size wide.
-local function layoutOffline(ast: MathParser.AstNode, fontSize: number): MathLayout.Box
-	return MathLayout.layout(ast, {
+-- Lays a formula out without touching TextService: every character counts as 0.55 of the text size wide. A
+-- measurer that the game registered for a Fallback handler of its own is left out, so the result never depends
+-- on it.
+local function layoutOffline(tex: string, fontSize: number, limits: ValidationOptions?): RhoTeX.Layout
+	return RhoTeX.layout(tex, {
 		fontSize = fontSize,
+		maxDepth = if limits then limits.maxDepth else nil,
+		maxTokens = if limits then limits.maxTokens else nil,
 		measureText = function(text, _font, size)
 			local count = utf8.len(text) or #text
 			return {
@@ -38,11 +41,14 @@ local function layoutOffline(ast: MathParser.AstNode, fontSize: number): MathLay
 				height = size,
 			}
 		end,
+		measureFallback = function()
+			return nil
+		end,
 	})
 end
 
 -- Lists the source of every part that would be drawn as raw code.
-local function collectFallbacks(box: MathLayout.Box, fallbacks: { string })
+local function collectFallbacks(box: RhoTeX.Box, fallbacks: { string })
 	if box.kind == "Fallback" then
 		table.insert(fallbacks, box.payload.rawTex)
 	end
@@ -51,29 +57,24 @@ local function collectFallbacks(box: MathLayout.Box, fallbacks: { string })
 	end
 end
 
--- Parses `tex` with pure Luau (zero Roblox UI calls) and lists its errors and fallbacks.
+-- Reads `tex` without drawing it, and lists its errors and the parts that would be drawn as raw code.
 function HeadlessValidation.validateFormula(tex: string, options: ValidationOptions?): ValidationReport
 	local allowFallbacks = if options and options.allowFallbacks ~= nil then options.allowFallbacks else false
 
-	local parsed = MathParser.parse(tex, {
-		maxDepth = if options then options.maxDepth else nil,
-		maxTokens = if options then options.maxTokens else nil,
-	})
-
+	local result = layoutOffline(tex, 24, options)
 	local fallbacks: { string } = {}
-	collectFallbacks(layoutOffline(parsed.ast, 24), fallbacks)
+	collectFallbacks(result.box, fallbacks)
 
 	return {
-		ok = #parsed.errors == 0 and (allowFallbacks or #fallbacks == 0),
-		errors = parsed.errors,
+		ok = #result.errors == 0 and (allowFallbacks or #fallbacks == 0),
+		errors = result.errors,
 		fallbacks = fallbacks,
 	}
 end
 
 -- Estimates layout bounds offline without touching TextService.
 function HeadlessValidation.estimateSize(tex: string, fontSize: number?): BoxEstimate
-	local parsed = MathParser.parse(tex)
-	local box = layoutOffline(parsed.ast, fontSize or 24)
+	local box = layoutOffline(tex, fontSize or 24).box
 	return {
 		width = box.width,
 		height = box.ascent + box.descent,

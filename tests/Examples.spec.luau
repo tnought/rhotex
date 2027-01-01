@@ -1,12 +1,14 @@
 --!strict
--- The formulas in examples/: the numbers in them are right, and none of them falls back to raw code. And the helper
--- for formulas that change.
+-- The formulas in examples/: the numbers in them are right, and none of them falls back to raw code. And two
+-- helpers: the one for formulas that change, and the one that checks a formula without drawing it.
 
 local FormulaGallery = require("../examples/FormulaGallery")
 local formulaSlot = require("../examples/FormulaSlot")
 local GameScreens = require("../examples/GameScreens")
+local HeadlessValidation = require("../examples/HeadlessValidation")
 local MathLayout = require("../src/MathLayout")
 local MathParser = require("../src/MathParser")
+local RhoTeX = require("../src")
 
 local passed = 0
 local failed = 0
@@ -119,6 +121,50 @@ runTest("formula slot: a formula that is still waiting when the slot is cleared 
 		slot.clear()
 	end)
 	assertEq(#shown, 0, "formulas on screen")
+end)
+
+runTest("headless validation: broken TeX and commands that aren't supported are told apart", function()
+	assertEq(HeadlessValidation.validateFormula("\\frac{a}{b}").ok, true, "a good formula")
+	local broken = HeadlessValidation.validateFormula("\\frac{a")
+	assertEq(broken.ok, false, "a broken formula")
+	assertEq(#broken.errors > 0, true, "its errors")
+	local unsupported = HeadlessValidation.validateFormula("c = \\hypot{a}{b}")
+	assertEq(unsupported.ok, false, "a command that isn't supported")
+	assertEq(#unsupported.errors, 0, "its errors")
+	assertEq(table.concat(unsupported.fallbacks, " "), "\\hypot{a}{b}", "what is shown as typed")
+	assertEq(
+		HeadlessValidation.validateFormula("c = \\hypot{a}{b}", { allowFallbacks = true }).ok,
+		true,
+		"allowed"
+	)
+	assertEq(
+		HeadlessValidation.validateFormula("\\frac{a", { allowFallbacks = true }).ok,
+		false,
+		"a broken formula where fallbacks are allowed"
+	)
+	assertEq(HeadlessValidation.validateFormula("{{x}}", { maxDepth = 1 }).ok, false, "the depth limit")
+	assertEq(HeadlessValidation.validateFormula("x + y", { maxTokens = 1 }).ok, false, "the token limit")
+end)
+
+runTest("headless validation: the size estimate follows the text size", function()
+	local small = HeadlessValidation.estimateSize("x + y", 20)
+	local large = HeadlessValidation.estimateSize("x + y", 40)
+	assertEq(small.height, small.ascent + small.descent, "height")
+	assertEq(small.ascent > small.descent, true, "most of a letter is above the baseline")
+	assertEq(large.width > small.width, true, "a larger text is wider")
+	assertEq(HeadlessValidation.estimateSize("\\text{é}", 20).width, 11, "a character of two bytes")
+end)
+
+runTest("headless validation: a measurer that the game registered doesn't change the estimate", function()
+	local before = HeadlessValidation.estimateSize("\\coin + x").width
+	RhoTeX.registerRenderer("Fallback", function()
+		return nil
+	end, function()
+		return { width = 500, ascent = 10, descent = 2 }
+	end)
+	local during = HeadlessValidation.estimateSize("\\coin + x").width
+	RhoTeX.registerRenderer("Fallback", nil)
+	assertEq(during, before, "width while a measurer is registered")
 end)
 
 print(string.format("Examples.spec: %d passed, %d failed", passed, failed))

@@ -1,8 +1,21 @@
 --!strict
 -- Dynamic formula container showing clean replacement (see FormulaSlot.luau),
--- formulas that always fit in the card, and non-fatal parser diagnostics from `view.errors`.
+-- formulas that always fit in the card, broken TeX from `view.errors`, and the commands that RhoTeX doesn't support,
+-- which aren't errors: they are Fallback boxes in `view.box`.
 
+local RhoTeX = require("../src")
 local formulaSlot = require("./FormulaSlot")
+
+-- The source of every part that RhoTeX doesn't support and draws as it was typed.
+local function unsupportedParts(box: RhoTeX.Box, parts: { string }): { string }
+	if box.kind == "Fallback" then
+		table.insert(parts, box.payload.rawTex)
+	end
+	for _, child in ipairs(box.children or {}) do
+		unsupportedParts(child, parts)
+	end
+	return parts
+end
 
 export type FormulaCard = {
 	frame: Frame,
@@ -48,6 +61,8 @@ function ReactiveFormulaCard.create(parent: Instance, initialTex: string?, optio
 	errorLabel.TextXAlignment = Enum.TextXAlignment.Left
 	errorLabel.TextYAlignment = Enum.TextYAlignment.Top
 	errorLabel.TextWrapped = true
+	errorLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	errorLabel.Text = ""
 	errorLabel.Position = UDim2.fromOffset(16, 134)
 	errorLabel.Size = UDim2.new(1, -32, 0, 34)
 	errorLabel.AutoLocalize = false
@@ -61,12 +76,16 @@ function ReactiveFormulaCard.create(parent: Instance, initialTex: string?, optio
 			return -- a newer formula has taken its place
 		end
 
-		if #view.errors == 0 then
-			errorLabel.TextColor3 = Color3.fromRGB(122, 210, 152)
-			errorLabel.Text = `OK ({view.box.width}x{view.box.ascent + view.box.descent} px, 0 errors)`
-		else
+		local unsupported = unsupportedParts(view.box, {})
+		if #view.errors > 0 then
 			errorLabel.TextColor3 = Color3.fromRGB(255, 168, 120)
 			errorLabel.Text = table.concat(view.errors, " | ")
+		elseif #unsupported > 0 then
+			errorLabel.TextColor3 = Color3.fromRGB(240, 208, 120)
+			errorLabel.Text = "Not supported, shown as typed: " .. table.concat(unsupported, "  ")
+		else
+			errorLabel.TextColor3 = Color3.fromRGB(122, 210, 152)
+			errorLabel.Text = `OK ({view.box.width}x{view.box.ascent + view.box.descent} px)`
 		end
 	end
 

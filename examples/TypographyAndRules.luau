@@ -19,7 +19,7 @@ function TypographyAndRules.makeSourceSansFonts(): RhoTeX.Fonts
 end
 
 -- Helper for Creator Store font asset IDs. Keep `family = ""` so `--!strict` is satisfied;
--- `MathLayout.resolveFontFace` uses `fontFace` directly when set.
+-- `RhoTeX.resolveFontFace` uses `fontFace` directly when set.
 function TypographyAndRules.makeCreatorStoreFont(
 	assetId: number,
 	weight: Enum.FontWeight?,

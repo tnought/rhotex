@@ -7,7 +7,6 @@
 local Workspace = game:GetService("Workspace")
 
 local RhoTeX = require("../src")
-local MathLayout = require("../src/MathLayout")
 
 local WorldChalkboard = {}
 
@@ -17,7 +16,7 @@ local function makeOutlinedText(strokeColor: Color3, strokeThickness: number): R
 		local payload = box.payload
 		local label = Instance.new("TextLabel")
 		label.Text = payload.text
-		label.FontFace = MathLayout.resolveFontFace(payload.font)
+		label.FontFace = RhoTeX.resolveFontFace(payload.font)
 		label.TextSize = payload.fontSize
 		label.TextColor3 = context.color
 		label.BackgroundTransparency = 1
