@@ -429,7 +429,7 @@ end)
 runTest("commands: \\displaystyle and \\textstyle mark the rest of their row", function()
 	checkTree("\\textstyle x", "[text /x/]", 0)
 	checkTree("\\frac{\\displaystyle x}{2}", "([display /x/])/(2)", 0)
-	checkTree("{\\displaystyle} x", "[display /x/]", 0)
+	checkTree("{\\displaystyle} x", "[[display] /x/]", 0)
 end)
 
 runTest("valid: a big operator is the same typed or as a command", function()

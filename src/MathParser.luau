@@ -715,6 +715,8 @@ parseArg = function(state: ParserState): AstNode
 	return parseAtom(state)
 end
 
+local KEEPS_BRACES = { Bracket = true, Delim = true, BigOp = true, Style = true }
+
 parseAtom = function(state: ParserState): AstNode
 	-- \left and \begin open a group that is one level deeper.
 	local depth = state.depth + (if CLOSED_BY[peek(state).value] then 1 else 0)
@@ -727,9 +729,9 @@ parseAtom = function(state: ParserState): AstNode
 		local inner = parseArg(state)
 		state.depth -= 1
 		local isSymbol = inner.kind == "Glyph" and inner.style ~= "italic"
-		if isSymbol or inner.kind == "Bracket" or inner.kind == "Delim" or inner.kind == "BigOp" then
+		if isSymbol or KEEPS_BRACES[inner.kind] then
 			-- Braces turn off a symbol's spacing: 1{,}000 has no gap after the comma. They also end an operator, so
-			-- {\sum_i}^2 is the square of a sum.
+			-- {\sum_i}^2 is the square of a sum, and \displaystyle.
 			return { kind = "Row", children = { inner } }
 		end
 		return inner

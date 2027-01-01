@@ -1206,7 +1206,10 @@ end)
 runTest("style: a style command draws nothing and ends with its group", function()
 	assertEq(layout("\\displaystyle").width, 0, "on its own")
 	assertEq(layout("\\displaystyle x+y").width, layout("x+y").width, "before something")
-	assertEq(areStacked(childrenOf(layout("{\\textstyle x}\\sum_i"))[2]), true, "not after the group")
+	for _, group in { "{\\textstyle x}", "{\\textstyle}" } do
+		assertEq(areStacked(childrenOf(layout(group .. "\\sum_i"))[2]), true, "not after " .. group)
+	end
+	assertEq(height(layout("{\\textstyle}")), height(layout("{}")), "one line high, like an empty group")
 end)
 
 -- The grid of a matrix, without its brackets, and how many columns it has.

@@ -846,11 +846,6 @@ local function layoutRow(
 	style: Style
 ): Box
 	local children = node.children
-	if #children == 0 then
-		local ascent = math.round(fontSize * config.ascentRatio)
-		return groupBox(0, ascent, fontSize - ascent, {})
-	end
-
 	local childBoxes: { Box } = {}
 	local cursorX = 0
 	local classes = classifyRow(children)
@@ -874,6 +869,10 @@ local function layoutRow(
 		table.insert(childBoxes, box)
 	end
 
+	if #childBoxes == 0 then
+		local lineAscent = math.round(fontSize * config.ascentRatio)
+		return groupBox(0, lineAscent, fontSize - lineAscent, {})
+	end
 	local ascent, descent = alignBaselines(childBoxes)
 	return groupBox(cursorX, ascent, descent, childBoxes)
 end
