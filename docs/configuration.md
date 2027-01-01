@@ -64,7 +64,7 @@ So RhoTeX draws each sign in the font that comes closest, and at the size it has
 | Noto Serif TC | `→ ← ↔ ↑ ↓ ⇒ ⇐ ⇔ ∴ ∵ ∇ ℏ ∠ △ Γ Θ Λ Ξ Π Σ Φ Ψ` | 5.8 MB |
 | Italianno | `∑` | 0.2 MB |
 | Playfair Display Medium | `∏` | 0.2 MB |
-| Source Sans Pro Light Italic | `∫ ∬ ∭ ∮` | 0.1 MB |
+| Source Sans Pro Light Italic | `∫ ∬ ∭ ∮` (the ring of `∮` is from Guru) | 0.1 MB |
 
 Roblox downloads a font when a formula first needs it, and the formula appears once it is there.
 [Getting started](getting-started.md#client-vs-server-behavior-and-yielding) shows how to have them ready before that.
