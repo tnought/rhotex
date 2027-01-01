@@ -626,7 +626,8 @@ runTest("text: a word stays one label when its numbers share its font", function
 	assertEq(drawnRuns(layout("\\text{Level 25}", { fonts = { normal = regular } })), "Level 25", "runs")
 end)
 
-runTest("fonts: every symbol command is drawn in a font that has its sign", function()
+-- Only the font files can tell whether the lists are right.
+runTest("fonts: every symbol command's sign is on the list of the font it's drawn in", function()
 	local function check(box: Box, name: string)
 		if box.kind == "Text" then
 			local font = MathLayout.resolveFontFace(box.payload.font)

@@ -1268,7 +1268,7 @@ end
 -- The Font a FontSpec stands for. Renderers use it so they draw with the font that was measured.
 MathLayout.resolveFontFace = resolveFontFace
 
--- For the specs, which prove with it that every command has a font that holds its sign.
+-- For the spec that looks for symbols that are missing from the lists above.
 MathLayout.mayNeedStandIn = mayNeedStandIn
 
 MathLayout.clearCache = clearDefaultCache

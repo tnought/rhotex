@@ -39,6 +39,10 @@ RhoTeX uses standard Roblox UI (`TextLabel`, `Frame`, and `Path2D`) rather than 
 - **Signs that neither default font has** (`⋯`, `⋮`, `⋱`, `⊆`, `⊇`, `≪` and `≫`) are put together from ones they do have.
 
 To add a kind of node, give it a type and a parsing rule in `MathParser`, a rule in `layoutNode`, and a formula in the list `everything` in `tests/MathLayout.spec.luau`, which checks it at seven text sizes from 1 to 100.
+
+To add a symbol, give `MathParser` its command in `GREEK_AND_SYMBOLS`, and add the sign to the list of the font that draws it in `MathLayout`: `SYMBOLS` for Guru, or `SERIF_SIGNS` for Merriweather.
+Look into the font file first to see that the sign is there: the specs only know the lists, and Roblox draws a missing sign in another font without a warning.
+
 `MathLayout.BoxKind` still reserves `"SliceGlyph"` for 9-sliced images, which would need uploaded assets.
 
 ## Toolchain and local testing
