@@ -57,15 +57,19 @@ function TypographyAndRules.withStyledFractionBar<T>(accentColor: Color3, fn: ()
 end
 
 function TypographyAndRules.mount(container: Instance): () -> ()
-	local root = Instance.new("Frame")
+	local root = Instance.new("ScrollingFrame")
 	root.Name = "TypographyAndRulesExample"
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundColor3 = Color3.fromRGB(20, 23, 30)
 	root.BorderSizePixel = 0
+	root.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	root.CanvasSize = UDim2.new()
+	root.ScrollBarThickness = 6
 	root.Parent = container
 
 	local padding = Instance.new("UIPadding")
 	padding.PaddingTop = UDim.new(0, 20)
+	padding.PaddingBottom = UDim.new(0, 20)
 	padding.PaddingLeft = UDim.new(0, 20)
 	padding.PaddingRight = UDim.new(0, 20)
 	padding.Parent = root

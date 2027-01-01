@@ -85,12 +85,12 @@ function WorldChalkboard.mountChalkboard(parent: Instance, cframe: CFrame): { pa
 	local views: { RhoTeX.View } = {}
 
 	local lines = {
-		[[F = G\frac{m_1 m_2}{r^2}]],
+		[[x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}]],
 		[[f'(x) = \lim_{h \to 0}\frac{f(x + h) - f(x)}{h}]],
 	}
 	for index, tex in ipairs(lines) do
 		local view = RhoTeX.render(backdrop, tex, {
-			fontSize = 44,
+			fontSize = 64,
 			color = chalk,
 		})
 		view.root.LayoutOrder = index

@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 
 local CustomFallbackRenderer = require("./CustomFallbackRenderer")
 local FormulaGallery = require("./FormulaGallery")
+local GameScreens = require("./GameScreens")
 local HeadlessValidation = require("./HeadlessValidation")
 local InlineBaseline = require("./InlineBaseline")
 local PlayerFormulaBoardClient = require("./PlayerFormulaBoardClient")
@@ -29,6 +30,7 @@ function StudioShowcase.start(): () -> ()
 	gui.Name = "RhoTeXStudioShowcase"
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 1 -- above the joystick and the jump button on phones
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	local toggleButton = Instance.new("TextButton")
@@ -73,11 +75,22 @@ function StudioShowcase.start(): () -> ()
 	windowStroke.Thickness = 1
 	windowStroke.Parent = window
 
-	local sidebar = Instance.new("Frame")
+	-- Keeps the square panels inside the rounded corners. A CanvasGroup would cut them off, but can blur the text.
+	local windowPad = Instance.new("UIPadding")
+	windowPad.PaddingTop = UDim.new(0, 4)
+	windowPad.PaddingBottom = UDim.new(0, 4)
+	windowPad.PaddingLeft = UDim.new(0, 4)
+	windowPad.PaddingRight = UDim.new(0, 4)
+	windowPad.Parent = window
+
+	local sidebar = Instance.new("ScrollingFrame") -- for phones, which are too low for all the tabs
 	sidebar.Name = "Sidebar"
 	sidebar.Size = UDim2.new(0, 210, 1, 0)
 	sidebar.BackgroundColor3 = Color3.fromRGB(24, 27, 36)
 	sidebar.BorderSizePixel = 0
+	sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	sidebar.CanvasSize = UDim2.new()
+	sidebar.ScrollBarThickness = 4
 	sidebar.Parent = window
 
 	local sidebarPad = Instance.new("UIPadding")
@@ -125,27 +138,31 @@ function StudioShowcase.start(): () -> ()
 			end,
 		},
 		{
-			title = "3. Reactive & Errors",
+			title = "3. Game Screens",
+			mount = GameScreens.mount,
+		},
+		{
+			title = "4. Reactive & Errors",
 			mount = ReactiveFormulaCard.mount,
 		},
 		{
-			title = "4. Inline Baseline",
+			title = "5. Inline Baseline",
 			mount = InlineBaseline.mount,
 		},
 		{
-			title = "5. Fonts & Rules",
+			title = "6. Fonts & Rules",
 			mount = TypographyAndRules.mount,
 		},
 		{
-			title = "6. Custom Fallback",
+			title = "7. Custom Fallback",
 			mount = CustomFallbackRenderer.mount,
 		},
 		{
-			title = "7. Player Board",
+			title = "8. Player Board",
 			mount = PlayerFormulaBoardClient.mount,
 		},
 		{
-			title = "8. Headless Parser",
+			title = "9. Headless Parser",
 			mount = HeadlessValidation.mount,
 		},
 	}

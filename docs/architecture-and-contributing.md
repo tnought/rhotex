@@ -64,13 +64,13 @@ Filter specs by passing any substring of a spec filename:
 lune run scripts/test MathLayout
 ```
 
-The test runner (`scripts/test.luau`) discovers every `tests/*.spec.luau` file (`MathParser.spec.luau`, `MathLayout.spec.luau`, `MathRenderer.spec.luau`), loads each spec in an isolated module graph with Roblox's `@self/` / `./` / `../` require rules and Lune's Roblox datatype globals, and exits non-zero on any failure.
+The test runner (`scripts/test.luau`) discovers every `tests/*.spec.luau` file (`MathParser.spec.luau`, `MathLayout.spec.luau`, `MathRenderer.spec.luau`, `Examples.spec.luau`), loads each spec in an isolated module graph with Roblox's `@self/` / `./` / `../` require rules and Lune's Roblox datatype globals, and exits non-zero on any failure.
 
 ### Running tests and examples in Roblox Studio
 
 Real client font measurement and UI rendering must still be verified in Studio:
 
-1. Build the test place with `rojo build test.project.json --output rhotex-tests.rbxl` (`test.project.json` mounts `src` and `tests` side by side under `ReplicatedStorage.RhoTeXDev`).
+1. Build the test place with `rojo build test.project.json --output rhotex-tests.rbxl` (`test.project.json` mounts `src`, `tests` and `examples` side by side under `ReplicatedStorage.RhoTeXDev`).
 2. Open `rhotex-tests.rbxl` in Roblox Studio.
 3. `require` any `*.spec` ModuleScript from a script or the Command Bar; it runs immediately and returns `{ passed = ..., failed = ... }`.
 

@@ -82,18 +82,19 @@ Set `ZIndexBehavior = Enum.ZIndexBehavior.Sibling` on script-created `ScreenGui`
 
 ## Examples
 
-![RhoTeX Studio showcase showing the eight-tab sidebar and the Game UI formula gallery](docs/showcase.png)
+![The RhoTeX Studio showcase: a list of nine tabs, and six game screens with formulas in them](docs/showcase.png)
 
-<sub>Studio showcase (<code>examples.project.json</code>): tab 2, Game UI formula gallery.</sub>
+<sub>Studio showcase (<code>examples.project.json</code>): tab 3, Game Screens.</sub>
 
 Runnable `--!strict` Luau scripts live in [`examples/`](examples/) and are checked by CI (formatting, linting, strict types under both solvers, and Rojo build):
 
-- **2D UI**: [`FormulaGallery.luau`](examples/FormulaGallery.luau), [`ReactiveFormulaCard.luau`](examples/ReactiveFormulaCard.luau), and [`InlineBaseline.luau`](examples/InlineBaseline.luau)
+- **Game screens**: [`GameScreens.luau`](examples/GameScreens.luau) (a damage tooltip, the price of many levels, pet odds, a quiz, a rotation matrix and a daily reward)
+- **2D UI**: [`FormulaGallery.luau`](examples/FormulaGallery.luau), [`ReactiveFormulaCard.luau`](examples/ReactiveFormulaCard.luau), [`InlineBaseline.luau`](examples/InlineBaseline.luau), and [`FitFormula.luau`](examples/FitFormula.luau) (keeps a formula inside its frame, on a phone too)
 - **Typography and custom renderers**: [`TypographyAndRules.luau`](examples/TypographyAndRules.luau) and [`CustomFallbackRenderer.luau`](examples/CustomFallbackRenderer.luau)
 - **3D world and player input**: [`WorldChalkboard.luau`](examples/WorldChalkboard.luau), [`PlayerFormulaBoardServer.luau`](examples/PlayerFormulaBoardServer.luau), and [`PlayerFormulaBoardClient.luau`](examples/PlayerFormulaBoardClient.luau)
 - **Headless validation**: [`HeadlessValidation.luau`](examples/HeadlessValidation.luau) (parses and estimates layout bounds in Lune without Roblox Studio)
 
-To try all eight tabs and the 3D `SurfaceGui`/`BillboardGui` scene interactively in Roblox Studio (mounted by [`StudioShowcase.luau`](examples/StudioShowcase.luau)):
+To try all nine tabs and the 3D `SurfaceGui`/`BillboardGui` scene interactively in Roblox Studio (mounted by [`StudioShowcase.luau`](examples/StudioShowcase.luau)):
 
 ```sh
 rojo build examples.project.json --output rhotex-examples.rbxlx

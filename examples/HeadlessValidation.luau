@@ -1,13 +1,12 @@
 --!strict
 -- Pure headless usage of MathParser and MathLayout without creating any UI instances:
--- - Validate LaTeX syntax, unknown commands (Fallback), and Phase 2 nodes before rendering.
+-- - Validate LaTeX syntax and find unknown commands (Fallback) before rendering.
 -- - Estimate pixel box dimensions offline with a deterministic fixed-width measurer.
 
 local MathLayout = require("../src/MathLayout")
 local MathParser = require("../src/MathParser")
 
 export type ValidationOptions = {
-	allowPhase2: boolean?,
 	allowFallbacks: boolean?,
 	maxDepth: number?,
 	maxTokens: number?,
@@ -16,7 +15,6 @@ export type ValidationOptions = {
 export type ValidationReport = {
 	ok: boolean,
 	errors: { string },
-	phase2Nodes: { string },
 	fallbacks: { string },
 }
 
@@ -29,82 +27,10 @@ export type BoxEstimate = {
 
 local HeadlessValidation = {}
 
-local function walkAst(node: MathParser.AstNode, phase2Nodes: { string }, fallbacks: { string })
-	if node.kind == "Row" then
-		for _, child in ipairs(node.children) do
-			walkAst(child, phase2Nodes, fallbacks)
-		end
-	elseif node.kind == "Frac" then
-		walkAst(node.num, phase2Nodes, fallbacks)
-		walkAst(node.den, phase2Nodes, fallbacks)
-	elseif node.kind == "Script" then
-		walkAst(node.base, phase2Nodes, fallbacks)
-		if node.sup then
-			walkAst(node.sup, phase2Nodes, fallbacks)
-		end
-		if node.sub then
-			walkAst(node.sub, phase2Nodes, fallbacks)
-		end
-	elseif node.kind == "Sqrt" then
-		table.insert(phase2Nodes, node.rawTex or "[Sqrt]")
-		if node.index then
-			walkAst(node.index, phase2Nodes, fallbacks)
-		end
-		walkAst(node.body, phase2Nodes, fallbacks)
-	elseif node.kind == "Delim" then
-		table.insert(phase2Nodes, node.rawTex or "[Delim]")
-		walkAst(node.body, phase2Nodes, fallbacks)
-	elseif node.kind == "BigOp" then
-		table.insert(phase2Nodes, node.rawTex or "[BigOp]")
-		if node.lower then
-			walkAst(node.lower, phase2Nodes, fallbacks)
-		end
-		if node.upper then
-			walkAst(node.upper, phase2Nodes, fallbacks)
-		end
-	elseif node.kind == "Matrix" then
-		table.insert(phase2Nodes, node.rawTex or "[Matrix]")
-		for _, row in ipairs(node.rows) do
-			for _, cell in ipairs(row) do
-				walkAst(cell, phase2Nodes, fallbacks)
-			end
-		end
-	elseif node.kind == "Fallback" then
-		table.insert(fallbacks, node.rawTex)
-	end
-end
-
--- Parses `tex` with pure Luau (zero Roblox UI calls) and inspects errors, Phase 2 nodes, and fallbacks.
-function HeadlessValidation.validateFormula(tex: string, options: ValidationOptions?): ValidationReport
-	local allowPhase2 = if options and options.allowPhase2 ~= nil then options.allowPhase2 else false
-	local allowFallbacks = if options and options.allowFallbacks ~= nil then options.allowFallbacks else false
-
-	local parsed = MathParser.parse(tex, {
-		maxDepth = if options then options.maxDepth else nil,
-		maxTokens = if options then options.maxTokens else nil,
-	})
-
-	local phase2Nodes: { string } = {}
-	local fallbacks: { string } = {}
-	walkAst(parsed.ast, phase2Nodes, fallbacks)
-
-	local ok = #parsed.errors == 0
-		and (allowPhase2 or #phase2Nodes == 0)
-		and (allowFallbacks or #fallbacks == 0)
-
-	return {
-		ok = ok,
-		errors = parsed.errors,
-		phase2Nodes = phase2Nodes,
-		fallbacks = fallbacks,
-	}
-end
-
--- Estimates layout bounds offline without touching TextService.
-function HeadlessValidation.estimateSize(tex: string, fontSize: number?): BoxEstimate
-	local parsed = MathParser.parse(tex)
-	local box = MathLayout.layout(parsed.ast, {
-		fontSize = fontSize or 24,
+-- Lays a formula out without touching TextService: every character counts as 0.55 of the text size wide.
+local function layoutOffline(ast: MathParser.AstNode, fontSize: number): MathLayout.Box
+	return MathLayout.layout(ast, {
+		fontSize = fontSize,
 		measureText = function(text, _font, size)
 			local count = utf8.len(text) or #text
 			return {
@@ -113,6 +39,41 @@ function HeadlessValidation.estimateSize(tex: string, fontSize: number?): BoxEst
 			}
 		end,
 	})
+end
+
+-- Lists the source of every part that would be drawn as raw code.
+local function collectFallbacks(box: MathLayout.Box, fallbacks: { string })
+	if box.kind == "Fallback" then
+		table.insert(fallbacks, box.payload.rawTex)
+	end
+	for _, child in ipairs(box.children or {}) do
+		collectFallbacks(child, fallbacks)
+	end
+end
+
+-- Parses `tex` with pure Luau (zero Roblox UI calls) and lists its errors and fallbacks.
+function HeadlessValidation.validateFormula(tex: string, options: ValidationOptions?): ValidationReport
+	local allowFallbacks = if options and options.allowFallbacks ~= nil then options.allowFallbacks else false
+
+	local parsed = MathParser.parse(tex, {
+		maxDepth = if options then options.maxDepth else nil,
+		maxTokens = if options then options.maxTokens else nil,
+	})
+
+	local fallbacks: { string } = {}
+	collectFallbacks(layoutOffline(parsed.ast, 24), fallbacks)
+
+	return {
+		ok = #parsed.errors == 0 and (allowFallbacks or #fallbacks == 0),
+		errors = parsed.errors,
+		fallbacks = fallbacks,
+	}
+end
+
+-- Estimates layout bounds offline without touching TextService.
+function HeadlessValidation.estimateSize(tex: string, fontSize: number?): BoxEstimate
+	local parsed = MathParser.parse(tex)
+	local box = layoutOffline(parsed.ast, fontSize or 24)
 	return {
 		width = box.width,
 		height = box.ascent + box.descent,
@@ -122,15 +83,19 @@ function HeadlessValidation.estimateSize(tex: string, fontSize: number?): BoxEst
 end
 
 function HeadlessValidation.mount(container: Instance): () -> ()
-	local root = Instance.new("Frame")
+	local root = Instance.new("ScrollingFrame")
 	root.Name = "HeadlessValidationExample"
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundColor3 = Color3.fromRGB(20, 23, 30)
 	root.BorderSizePixel = 0
+	root.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	root.CanvasSize = UDim2.new()
+	root.ScrollBarThickness = 6
 	root.Parent = container
 
 	local padding = Instance.new("UIPadding")
 	padding.PaddingTop = UDim.new(0, 20)
+	padding.PaddingBottom = UDim.new(0, 20)
 	padding.PaddingLeft = UDim.new(0, 20)
 	padding.PaddingRight = UDim.new(0, 20)
 	padding.Parent = root
@@ -143,7 +108,7 @@ function HeadlessValidation.mount(container: Instance): () -> ()
 	local samples = {
 		[[F = G\frac{m_1 m_2}{r^2}]],
 		[[\frac{a + b]],
-		[[\binom{n}{k}]],
+		[[c = \hypot{a}{b}]],
 		[[c = \sqrt{a^2 + b^2}]],
 	}
 
@@ -162,13 +127,10 @@ function HeadlessValidation.mount(container: Instance): () -> ()
 		corner.CornerRadius = UDim.new(0, 8)
 		corner.Parent = card
 
-		local status = if report.ok then "PASS (Phase 1 ready)" else "REJECT"
+		local status = if report.ok then "PASS" else "REJECT"
 		local details = {}
 		if #report.errors > 0 then
 			table.insert(details, `errors: {table.concat(report.errors, "; ")}`)
-		end
-		if #report.phase2Nodes > 0 then
-			table.insert(details, `phase2: {table.concat(report.phase2Nodes, ", ")}`)
 		end
 		if #report.fallbacks > 0 then
 			table.insert(details, `fallbacks: {table.concat(report.fallbacks, ", ")}`)

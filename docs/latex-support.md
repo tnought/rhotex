@@ -86,12 +86,12 @@ These are the exact LaTeX strings behind the six formulas in `docs/example.png` 
 
 | Formula | LaTeX source |
 | --- | --- |
-| Universal gravitation | `F = G\frac{m_1 m_2}{r^2}` |
+| Quadratic formula | `x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}` |
 | Definition of the derivative | `f'(x) = \lim_{h \to 0}\frac{f(x + h) - f(x)}{h}` |
-| Pythagorean identity | `\sin^2\theta + \cos^2\theta = 1` |
-| Golden ratio continued fraction | `\phi = 1 + \frac{1}{1 + \frac{1}{1 + \cdots}}` |
-| Geometric sequence | `a_n = a_1 r^{n-1}` |
-| Set inclusion | `A \cap B \subseteq A \cup B` |
+| Basel problem | `\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}` |
+| Gaussian integral | `\int_{-\infty}^{\infty} e^{-x^2} \, dx = \sqrt{\pi}` |
+| Rotation matrix | `R = \begin{pmatrix} \cos\theta & -\sin\theta \\ \sin\theta & \cos\theta \end{pmatrix}` |
+| Absolute value | `\|x\| = \begin{cases} x & \text{if } x \ge 0 \\ -x & \text{otherwise} \end{cases}` |
 
 Game-UI examples using upright labels (`\mathrm`), units, and `\text`:
 
@@ -101,6 +101,17 @@ Game-UI examples using upright labels (`\mathrm`), units, and `\text`:
 | Armor damage reduction | `D_{\mathrm{net}} = D_{\mathrm{raw}} \cdot \frac{100}{100 + A}` |
 | Piecewise bonus condition | `B(k) = \frac{k}{k + 10}\quad \text{if } k > 0` |
 | Velocity with SI units | `v = \frac{\Delta x}{\Delta t}\;\mathrm{m/s}` |
+
+Formulas on game screens, as [`examples/GameScreens.luau`](../examples/GameScreens.luau) builds them from the game's own numbers:
+
+| Game screen | LaTeX source |
+| --- | --- |
+| Damage tooltip | `\left\lfloor 80 \times \frac{100}{100 + 40} \right\rfloor = 57` |
+| Price of 25 levels | `\sum_{k=0}^{24} 50 \times 1.15^{k} \approx 10{,}640` |
+| Pet odds | `1 - \left(1 - \frac{1}{200}\right)^{300} \approx 78\%` |
+| Quiz | `\int_0^1 x^2 \, dx = {?}` |
+| Rotation | `\begin{pmatrix} 0.87 & -0.50 \\ 0.50 & 0.87 \end{pmatrix}` |
+| Daily reward | `\text{coins} = \begin{cases} 2x & \text{if VIP} \\ x & \text{otherwise} \end{cases}` |
 
 ## Unsupported commands and environments
 

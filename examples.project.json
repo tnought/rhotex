@@ -31,7 +31,9 @@
         },
         "examples": {
           "$className": "Folder",
+          "FitFormula": { "$path": "examples/FitFormula.luau" },
           "FormulaGallery": { "$path": "examples/FormulaGallery.luau" },
+          "GameScreens": { "$path": "examples/GameScreens.luau" },
           "ReactiveFormulaCard": { "$path": "examples/ReactiveFormulaCard.luau" },
           "InlineBaseline": { "$path": "examples/InlineBaseline.luau" },
           "TypographyAndRules": { "$path": "examples/TypographyAndRules.luau" },

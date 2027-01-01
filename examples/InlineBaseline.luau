@@ -110,15 +110,19 @@ function InlineBaseline.mountInline(
 end
 
 function InlineBaseline.mount(container: Instance): () -> ()
-	local root = Instance.new("Frame")
+	local root = Instance.new("ScrollingFrame")
 	root.Name = "InlineBaselineExample"
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundColor3 = Color3.fromRGB(248, 249, 251)
 	root.BorderSizePixel = 0
+	root.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	root.CanvasSize = UDim2.new()
+	root.ScrollBarThickness = 6
 	root.Parent = container
 
 	local padding = Instance.new("UIPadding")
 	padding.PaddingTop = UDim.new(0, 24)
+	padding.PaddingBottom = UDim.new(0, 24)
 	padding.PaddingLeft = UDim.new(0, 24)
 	padding.PaddingRight = UDim.new(0, 24)
 	padding.Parent = root

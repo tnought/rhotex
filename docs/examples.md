@@ -19,49 +19,43 @@ To live-sync edits instead of rebuilding, run `rojo serve examples.project.json`
 
 | Script | What it demonstrates |
 | --- | --- |
-| [`examples/FormulaGallery.luau`](../examples/FormulaGallery.luau) | All six formulas from `docs/example.png` plus six Roblox game-UI equations in light and dark card grids |
-| [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau) | Replacing formulas with `view:unmount()`, fitting wide formulas with `UIScale`, and displaying `view.errors` |
+| [`examples/FormulaGallery.luau`](../examples/FormulaGallery.luau) | The six formulas of `docs/example.png` and six equations for game UI, in light and dark card grids |
+| [`examples/GameScreens.luau`](../examples/GameScreens.luau) | Six game screens with a formula in them, built from the numbers the game itself uses: a damage tooltip, the price of many levels, pet odds, a quiz, a rotation matrix and a daily reward |
+| [`examples/FitFormula.luau`](../examples/FitFormula.luau) | A helper that centers a formula in its frame and shrinks it while the frame is too small, as on a phone; the gallery, the game screens, the reactive card and the player board use it |
+| [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau) | Replacing formulas with `view:unmount()`, fitting wide and tall ones into the card, and displaying `view.errors` |
 | [`examples/InlineBaseline.luau`](../examples/InlineBaseline.luau) | Aligning a formula inline with a `TextLabel` via `view.box.ascent` and an optional baseline guide line |
 | [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) | The default fonts compared with Merriweather's old-style digits (`fonts.digit`) and with Source Sans Pro, `Font.fromId`, custom scales, and a rounded `"Rule"` handler |
-| [`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) | Custom `\coin` badge, styling Phase 2 `\sqrt` placeholders via `box.payload.rawTex`, `measure`, and per-call `options.measureFallback` |
-| [`examples/WorldChalkboard.luau`](../examples/WorldChalkboard.luau) | Mounting formulas on a `Part` `SurfaceGui` chalkboard and a `BillboardGui` with a scoped `UIStroke` `"Text"` renderer |
+| [`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) | Commands of your own: a `\coin` badge, and `\key{E}` as a keycap with its argument read from `box.payload.rawTex`, with `measure` and per-call `options.measureFallback` |
+| [`examples/WorldChalkboard.luau`](../examples/WorldChalkboard.luau) | Mounting the quadratic formula and the derivative on a `Part` `SurfaceGui` chalkboard, and a `BillboardGui` with a scoped `UIStroke` `"Text"` renderer |
 | [`examples/PlayerFormulaBoardServer.luau`](../examples/PlayerFormulaBoardServer.luau) | Server-side `TextService:FilterStringAsync()` (raw TeX + drawn text) and 60-second per-player rate limiting |
-| [`examples/PlayerFormulaBoardClient.luau`](../examples/PlayerFormulaBoardClient.luau) | Client companion: local preview with `view.errors`, 60-second cooldown UI, and `ShowFormula` board updates |
-| [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau) | Pure `MathParser.parse` AST validation (rejecting errors, fallbacks, or Phase 2 nodes) and offline `MathLayout.layout` sizing |
-| [`examples/StudioShowcase.luau`](../examples/StudioShowcase.luau) | Tabbed Studio runner mounting all eight views plus the 3D world demos |
+| [`examples/PlayerFormulaBoardClient.luau`](../examples/PlayerFormulaBoardClient.luau) | Client companion: local preview with `view.errors`, 60-second cooldown UI, and `ShowFormula` board updates, with large formulas shrunk to fit |
+| [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau) | Checking a formula before anyone sees it, without creating UI: `MathParser.parse` for errors, and an offline `MathLayout.layout` for fallbacks and the size |
+| [`examples/StudioShowcase.luau`](../examples/StudioShowcase.luau) | Tabbed Studio runner with all nine views, in a list that scrolls on phones, plus the 3D world demos |
 
 ## Recipe 1: Updating formulas cleanly (`view:unmount()` and `view.errors`)
 
-When a formula changes dynamically (a quiz question, live stat tooltip, or player preview), unmount the previous `View` before rendering the next one, fit wide boxes with `UIScale`, and inspect `view.errors`:
+When a formula changes dynamically (a quiz question, live stat tooltip, or player preview), unmount the previous `View` before rendering the next one, fit it into its frame with a `UIScale`, and inspect `view.errors`:
 
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RhoTeX = require(ReplicatedStorage.RhoTeX)
+local fitFormula = require(ReplicatedStorage.FitFormula)
 
-local function createFormulaSlot(stage: Frame, errorLabel: TextLabel, maxWidth: number)
+local function createFormulaSlot(stage: Frame, errorLabel: TextLabel)
 	local currentView: RhoTeX.View? = nil
 
 	local function setFormula(tex: string): RhoTeX.View
 		if currentView then
 			currentView:unmount()
-			currentView = nil
 		end
 
 		local view = RhoTeX.render(stage, tex, {
 			fontSize = 34,
 			color = Color3.new(1, 1, 1),
 		})
-		view.root.AnchorPoint = Vector2.new(0.5, 0.5)
-		view.root.Position = UDim2.fromScale(0.5, 0.5)
-
-		if view.box.width > maxWidth and view.box.width > 0 then
-			local scale = Instance.new("UIScale")
-			scale.Scale = maxWidth / view.box.width
-			scale.Parent = view.root
-		end
-
-		errorLabel.Text = if #view.errors == 0 then "" else table.concat(view.errors, " | ")
+		fitFormula(view)
+		errorLabel.Text = table.concat(view.errors, " | ")
 		currentView = view
 		return view
 	end
@@ -69,6 +63,11 @@ local function createFormulaSlot(stage: Frame, errorLabel: TextLabel, maxWidth: 
 	return setFormula
 end
 ```
+
+`fitFormula` is the helper in [`examples/FitFormula.luau`](../examples/FitFormula.luau).
+Copy it into your game and point its `require` to RhoTeX.
+It centers the formula, and shrinks it while its frame is too small, also when the frame changes its size later, as when a phone is turned.
+Give the frame a size of its own: one with `AutomaticSize` would follow the formula instead.
 
 Full interactive version: [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau).
 
@@ -186,9 +185,45 @@ Full version with toggleable baseline guide: [`examples/InlineBaseline.luau`](..
 See [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) for a side-by-side comparison of the default fonts, `fonts.digit` with Merriweather's old-style digits, and Source Sans Pro, a `Font.fromId` helper for Creator Store fonts, compact `fracScale`/`scriptScale` settings, and a scoped `"Rule"` renderer adding `UICorner` and an accent color to fraction bars.
 See also [Configuration](configuration.md) and [Custom renderers](custom-renderers.md).
 
-## Recipe 5: Custom `Fallback` badges and Phase 2 `rawTex` handling
+## Recipe 5: Commands of your own
 
-See [`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) for rendering a custom `\coin` token, styling Phase 2 `\sqrt{...}` placeholders using `box.payload.rawTex`, supplying a `measure` callback, and overriding dimensions for one render call with `options.measureFallback`.
+A command that RhoTeX doesn't know reaches the `"Fallback"` handler with its source in `box.payload.rawTex`, including any `{...}` right after it.
+So a command you make up can have an argument, like `\key{E}` for a keycap:
+
+```luau
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RhoTeX = require(ReplicatedStorage.RhoTeX)
+
+local KEY_PATTERN = "^\\key{(.*)}$"
+
+RhoTeX.registerRenderer("Fallback", function(box, context)
+	local key = string.match(box.payload.rawTex, KEY_PATTERN)
+	if not key then
+		return nil -- everything else keeps its usual look
+	end
+	local cap = Instance.new("TextLabel")
+	cap.BackgroundColor3 = Color3.fromRGB(64, 74, 100)
+	cap.FontFace = Font.fromEnum(Enum.Font.SourceSansBold)
+	cap.Text = key
+	cap.TextColor3 = context.color
+	cap.TextSize = math.round(box.payload.fontSize * 0.72)
+	cap.AutoLocalize = false
+	return cap
+end, function(rawTex, fontSize)
+	local key = string.match(rawTex, KEY_PATTERN)
+	if not key then
+		return nil
+	end
+	return {
+		width = math.round((0.55 + 0.45 * #key) * fontSize),
+		ascent = math.round(fontSize * 0.8),
+		descent = math.round(fontSize * 0.2),
+	}
+end)
+```
+
+[`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) also draws `\coin` as a badge, sets another size for one render call with `options.measureFallback`, and restores the built-in handler when it's done.
 
 ## Recipe 6: Complete player formula board (client + server)
 
@@ -204,31 +239,30 @@ Use `MathParser.parse` and `MathLayout.layout` directly when you want to validat
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local MathLayout = require(ReplicatedStorage.RhoTeX.MathLayout)
 local MathParser = require(ReplicatedStorage.RhoTeX.MathParser)
 
-local function hasOnlyPhase1Nodes(node: MathParser.AstNode): boolean
-	if node.kind == "Row" then
-		for _, child in ipairs(node.children) do
-			if not hasOnlyPhase1Nodes(child) then
-				return false
-			end
+local function hasFallback(box: MathLayout.Box): boolean
+	if box.kind == "Fallback" then
+		return true
+	end
+	for _, child in ipairs(box.children or {}) do
+		if hasFallback(child) then
+			return true
 		end
-		return true
-	elseif node.kind == "Frac" then
-		return hasOnlyPhase1Nodes(node.num) and hasOnlyPhase1Nodes(node.den)
-	elseif node.kind == "Script" then
-		local okSup = if node.sup then hasOnlyPhase1Nodes(node.sup) else true
-		local okSub = if node.sub then hasOnlyPhase1Nodes(node.sub) else true
-		return hasOnlyPhase1Nodes(node.base) and okSup and okSub
-	elseif node.kind == "Glyph" then
-		return true
 	end
 	return false
 end
 
-local function isPhase1Valid(tex: string): boolean
+-- True if the whole formula can be drawn: no errors, and nothing that would show as raw code.
+local function canDraw(tex: string): boolean
 	local parsed = MathParser.parse(tex)
-	return #parsed.errors == 0 and hasOnlyPhase1Nodes(parsed.ast)
+	local box = MathLayout.layout(parsed.ast, {
+		measureText = function(text, _font, fontSize)
+			return { width = math.ceil(#text * fontSize * 0.55), height = fontSize }
+		end,
+	})
+	return #parsed.errors == 0 and not hasFallback(box)
 end
 ```
 

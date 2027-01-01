@@ -1,12 +1,14 @@
 --!strict
 -- Custom "Fallback" rendering and measurement:
 -- 1. Replaces a custom command (\coin) with a drawn badge (swap for ImageLabel + rbxassetid:// in production).
--- 2. Styles Phase 2 placeholders (\sqrt{...}) using `box.payload.rawTex` until built-in layout lands.
+-- 2. Draws a command with an argument (\key{E}) as a keycap, from the source in `box.payload.rawTex`.
 -- 3. Demonstrates per-call `options.measureFallback` overriding the registered measurer.
 -- 4. Restores the built-in handler via `RhoTeX.registerRenderer("Fallback", nil)`.
 
 local MathLayout = require("../src/MathLayout")
 local RhoTeX = require("../src")
+
+local KEY_PATTERN = "^\\key{(.*)}$"
 
 local CustomFallbackRenderer = {}
 
@@ -44,26 +46,23 @@ local function renderFallbackBadge(box: RhoTeX.Box, context: RhoTeX.RenderContex
 		return coin
 	end
 
-	-- Phase 2 construct styled from its preserved rawTex slice.
-	if string.sub(rawTex, 1, 5) == "\\sqrt" then
-		local pill = Instance.new("TextLabel")
-		pill.BackgroundColor3 = Color3.fromRGB(48, 56, 76)
-		pill.BackgroundTransparency = 0
-		pill.BorderSizePixel = 0
-		pill.FontFace = Font.fromEnum(Enum.Font.RobotoMono)
-		pill.TextSize = math.max(10, math.round(box.payload.fontSize * 0.72))
-		pill.TextColor3 = context.color
-		pill.Text = rawTex
-		pill.TextXAlignment = Enum.TextXAlignment.Center
-		pill.TextYAlignment = Enum.TextYAlignment.Center
-		pill.RichText = false
-		pill.AutoLocalize = false
+	-- A command comes with its argument: rawTex is \key{E} here.
+	local key = string.match(rawTex, KEY_PATTERN)
+	if key then
+		local cap = Instance.new("TextLabel")
+		cap.BackgroundColor3 = Color3.fromRGB(64, 74, 100)
+		cap.BorderSizePixel = 0
+		cap.FontFace = Font.fromEnum(Enum.Font.SourceSansBold)
+		cap.TextSize = math.max(10, math.round(box.payload.fontSize * 0.72))
+		cap.TextColor3 = context.color
+		cap.Text = key
+		cap.AutoLocalize = false
 
 		local corner = Instance.new("UICorner")
 		corner.CornerRadius = UDim.new(0, 6)
-		corner.Parent = pill
+		corner.Parent = cap
 
-		return pill
+		return cap
 	end
 
 	-- Return nil so all other Fallback boxes keep the built-in monospace renderer.
@@ -80,12 +79,12 @@ local function measureFallbackBadge(rawTex: string, fontSize: number): MathLayou
 		}
 	end
 
-	if string.sub(rawTex, 1, 5) == "\\sqrt" then
-		local width = math.ceil(#rawTex * fontSize * 0.48) + 16
+	local key = string.match(rawTex, KEY_PATTERN)
+	if key then
 		return {
-			width = width,
-			ascent = math.round(fontSize * 0.82),
-			descent = math.round(fontSize * 0.24),
+			width = math.round((0.55 + 0.45 * #key) * fontSize),
+			ascent = math.round(fontSize * 0.8),
+			descent = math.round(fontSize * 0.2),
 		}
 	end
 
@@ -101,15 +100,19 @@ function CustomFallbackRenderer.unregister()
 end
 
 function CustomFallbackRenderer.mount(container: Instance): () -> ()
-	local root = Instance.new("Frame")
+	local root = Instance.new("ScrollingFrame")
 	root.Name = "CustomFallbackExample"
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundColor3 = Color3.fromRGB(20, 23, 30)
 	root.BorderSizePixel = 0
+	root.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	root.CanvasSize = UDim2.new()
+	root.ScrollBarThickness = 6
 	root.Parent = container
 
 	local padding = Instance.new("UIPadding")
 	padding.PaddingTop = UDim.new(0, 20)
+	padding.PaddingBottom = UDim.new(0, 20)
 	padding.PaddingLeft = UDim.new(0, 20)
 	padding.PaddingRight = UDim.new(0, 20)
 	padding.Parent = root
@@ -167,8 +170,8 @@ function CustomFallbackRenderer.mount(container: Instance): () -> ()
 			})
 		end)
 
-		addCard(2, "Phase 2 node styled from box.payload.rawTex (\\sqrt{a^2 + b^2})", function(stage)
-			return RhoTeX.render(stage, [[c = \sqrt{a^2 + b^2}]], {
+		addCard(2, "Command with an argument, read from box.payload.rawTex (\\key{E})", function(stage)
+			return RhoTeX.render(stage, [[\text{Hold }\key{E}\text{ for }0.5\;\mathrm{s}]], {
 				fontSize = 32,
 				color = ink,
 			})

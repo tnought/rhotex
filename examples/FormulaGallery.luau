@@ -1,8 +1,9 @@
 --!strict
--- Gallery of Phase 1 formulas: the six expressions shown in docs/example.png plus
+-- Gallery of formulas: the six expressions shown in docs/example.png plus
 -- practical Roblox game-UI equations (XP curve, armor mitigation, piecewise bonus, physics).
 
 local RhoTeX = require("../src")
+local fitFormula = require("./FitFormula")
 
 export type FormulaEntry = {
 	title: string,
@@ -18,12 +19,18 @@ export type GalleryOptions = {
 local FormulaGallery = {}
 
 FormulaGallery.CLASSIC_FORMULAS = {
-	{ title = "Universal gravitation", tex = [[F = G\frac{m_1 m_2}{r^2}]] },
-	{ title = "Derivative limit", tex = [[f'(x) = \lim_{h \to 0}\frac{f(x + h) - f(x)}{h}]] },
-	{ title = "Pythagorean identity", tex = [[\sin^2\theta + \cos^2\theta = 1]] },
-	{ title = "Golden ratio", tex = [[\phi = 1 + \frac{1}{1 + \frac{1}{1 + \cdots}}]] },
-	{ title = "Geometric sequence", tex = [[a_n = a_1 r^{n-1}]] },
-	{ title = "Set inclusion", tex = [[A \cap B \subseteq A \cup B]] },
+	{ title = "Quadratic formula", tex = [[x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}]] },
+	{ title = "Derivative", tex = [[f'(x) = \lim_{h \to 0}\frac{f(x + h) - f(x)}{h}]] },
+	{ title = "Basel problem", tex = [[\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}]] },
+	{ title = "Gaussian integral", tex = [[\int_{-\infty}^{\infty} e^{-x^2} \, dx = \sqrt{\pi}]] },
+	{
+		title = "Rotation",
+		tex = [[R = \begin{pmatrix} \cos\theta & -\sin\theta \\ \sin\theta & \cos\theta \end{pmatrix}]],
+	},
+	{
+		title = "Absolute value",
+		tex = [[|x| = \begin{cases} x & \text{if } x \ge 0 \\ -x & \text{otherwise} \end{cases}]],
+	},
 } :: { FormulaEntry }
 
 FormulaGallery.GAME_FORMULAS = {
@@ -122,8 +129,7 @@ function FormulaGallery.mount(container: Instance, options: GalleryOptions?): ()
 			fontSize = fontSize,
 			color = inkColor,
 		})
-		view.root.AnchorPoint = Vector2.new(0.5, 0.5)
-		view.root.Position = UDim2.fromScale(0.5, 0.5)
+		fitFormula(view)
 		table.insert(views, view)
 	end
 

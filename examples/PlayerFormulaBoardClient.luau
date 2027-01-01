@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RhoTeX = require("../src")
+local fitFormula = require("./FitFormula")
 
 local COOLDOWN_SECONDS = 60
 local MAX_LENGTH = 200
@@ -17,15 +18,19 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 	local submitFormula = ReplicatedStorage:WaitForChild("SubmitFormula") :: RemoteEvent
 	local showFormula = ReplicatedStorage:WaitForChild("ShowFormula") :: RemoteEvent
 
-	local root = Instance.new("Frame")
+	local root = Instance.new("ScrollingFrame")
 	root.Name = "PlayerFormulaBoard"
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
 	root.BorderSizePixel = 0
+	root.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	root.CanvasSize = UDim2.new()
+	root.ScrollBarThickness = 6
 	root.Parent = container
 
 	local padding = Instance.new("UIPadding")
 	padding.PaddingTop = UDim.new(0, 18)
+	padding.PaddingBottom = UDim.new(0, 18)
 	padding.PaddingLeft = UDim.new(0, 18)
 	padding.PaddingRight = UDim.new(0, 18)
 	padding.Parent = root
@@ -41,6 +46,7 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 	input.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
 	input.BorderSizePixel = 0
 	input.ClearTextOnFocus = false
+	input.ClipsDescendants = true -- keeps long source code inside; it scrolls with the cursor
 	input.FontFace = Font.fromEnum(Enum.Font.RobotoMono)
 	input.TextSize = 15
 	input.TextColor3 = Color3.fromRGB(240, 244, 250)
@@ -84,6 +90,7 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.FontFace = Font.fromEnum(Enum.Font.SourceSans)
 	statusLabel.TextSize = 14
+	statusLabel.TextWrapped = true
 	statusLabel.TextColor3 = Color3.fromRGB(168, 178, 198)
 	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 	statusLabel.Text = "Local preview only until submitted (server enforces filtering + 60s cooldown)."
@@ -140,8 +147,7 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 			fontSize = 30,
 			color = Color3.fromRGB(240, 244, 252),
 		})
-		view.root.AnchorPoint = Vector2.new(0.5, 0.5)
-		view.root.Position = UDim2.fromScale(0.5, 0.5)
+		fitFormula(view)
 		return view
 	end
 

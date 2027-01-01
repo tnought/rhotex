@@ -1,8 +1,9 @@
 --!strict
 -- Dynamic formula container showing clean replacement via `view:unmount()`,
--- responsive fit with `UIScale`, and non-fatal parser diagnostics from `view.errors`.
+-- formulas that always fit in the card, and non-fatal parser diagnostics from `view.errors`.
 
 local RhoTeX = require("../src")
+local fitFormula = require("./FitFormula")
 
 export type FormulaCard = {
 	frame: Frame,
@@ -12,7 +13,6 @@ export type FormulaCard = {
 
 export type CardOptions = {
 	fontSize: number?,
-	maxWidth: number?,
 	color: Color3?,
 }
 
@@ -20,7 +20,6 @@ local ReactiveFormulaCard = {}
 
 function ReactiveFormulaCard.create(parent: Instance, initialTex: string?, options: CardOptions?): FormulaCard
 	local fontSize = if options and options.fontSize then options.fontSize else 34
-	local maxWidth = if options and options.maxWidth then options.maxWidth else 480
 	local color = if options and options.color then options.color else Color3.fromRGB(240, 244, 250)
 
 	local frame = Instance.new("Frame")
@@ -67,15 +66,7 @@ function ReactiveFormulaCard.create(parent: Instance, initialTex: string?, optio
 			fontSize = fontSize,
 			color = color,
 		})
-		view.root.AnchorPoint = Vector2.new(0.5, 0.5)
-		view.root.Position = UDim2.fromScale(0.5, 0.5)
-
-		-- Keep wide formulas inside the card using UIScale instead of re-laying out at smaller sizes.
-		if view.box.width > maxWidth and view.box.width > 0 then
-			local scale = Instance.new("UIScale")
-			scale.Scale = maxWidth / view.box.width
-			scale.Parent = view.root
-		end
+		fitFormula(view)
 
 		if #view.errors == 0 then
 			errorLabel.TextColor3 = Color3.fromRGB(122, 210, 152)
@@ -108,11 +99,14 @@ end
 
 -- Interactive panel for the Studio showcase: type any LaTeX or click a preset.
 function ReactiveFormulaCard.mount(container: Instance): () -> ()
-	local root = Instance.new("Frame")
+	local root = Instance.new("ScrollingFrame")
 	root.Name = "ReactiveExample"
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
 	root.BorderSizePixel = 0
+	root.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	root.CanvasSize = UDim2.new()
+	root.ScrollBarThickness = 6
 	root.Parent = container
 
 	local padding = Instance.new("UIPadding")
@@ -134,6 +128,7 @@ function ReactiveFormulaCard.mount(container: Instance): () -> ()
 	input.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
 	input.BorderSizePixel = 0
 	input.ClearTextOnFocus = false
+	input.ClipsDescendants = true -- keeps long source code inside; it scrolls with the cursor
 	input.FontFace = Font.fromEnum(Enum.Font.RobotoMono)
 	input.TextSize = 16
 	input.TextColor3 = Color3.fromRGB(240, 244, 250)
@@ -155,16 +150,18 @@ function ReactiveFormulaCard.mount(container: Instance): () -> ()
 	presetsBar.Name = "Presets"
 	presetsBar.LayoutOrder = 2
 	presetsBar.BackgroundTransparency = 1
-	presetsBar.Size = UDim2.new(1, 0, 0, 32)
+	presetsBar.Size = UDim2.fromScale(1, 0)
+	presetsBar.AutomaticSize = Enum.AutomaticSize.Y
 	presetsBar.Parent = root
 
 	local presetsLayout = Instance.new("UIListLayout")
 	presetsLayout.FillDirection = Enum.FillDirection.Horizontal
+	presetsLayout.Wraps = true
 	presetsLayout.Padding = UDim.new(0, 8)
 	presetsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	presetsLayout.Parent = presetsBar
 
-	local card = ReactiveFormulaCard.create(root, input.Text, { fontSize = 36, maxWidth = 520 })
+	local card = ReactiveFormulaCard.create(root, input.Text, { fontSize = 36 })
 	card.frame.LayoutOrder = 3
 
 	local connections: { RBXScriptConnection } = {}
@@ -179,7 +176,11 @@ function ReactiveFormulaCard.mount(container: Instance): () -> ()
 		{ label = "Valid fraction", tex = [[f'(x) = \lim_{h \to 0}\frac{f(x + h) - f(x)}{h}]] },
 		{ label = "Missing brace error", tex = [[\frac{a + b]] },
 		{ label = "Unbased script", tex = [[^{14}\mathrm{C}]] },
-		{ label = "Phase 2 placeholder", tex = [[c = \sqrt{a^2 + b^2}]] },
+		{ label = "Unknown command", tex = [[c = \hypot{a}{b}]] },
+		{
+			label = "Tall matrix",
+			tex = [[\begin{bmatrix} 1 & 0 & x \\ 0 & 1 & y \\ 0 & 0 & 1 \end{bmatrix}]],
+		},
 	}
 
 	for index, preset in ipairs(presets) do

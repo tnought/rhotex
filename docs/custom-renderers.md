@@ -78,7 +78,7 @@ end)
 RhoTeX.render(gui, [[5\coin + 3\coin = 8\coin]])
 ```
 
-See [`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) for a self-contained runnable version (no uploaded asset required) that also styles Phase 2 `\sqrt{...}` boxes via `box.payload.rawTex` and overrides dimensions for one call with `options.measureFallback`.
+See [`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) for a self-contained runnable version (no uploaded asset required) that also draws `\key{E}` as a keycap, with the argument read from `box.payload.rawTex`, and overrides dimensions for one call with `options.measureFallback`.
 
 ## Example: styling `"Rule"` fraction bars and restoring defaults
 

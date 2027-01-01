@@ -131,7 +131,7 @@ local function makeUpdater(stage: Frame, warningLabel: TextLabel)
 end
 ```
 
-See [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau) for an interactive editor with `UIScale` overflow fitting.
+See [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau) for an interactive editor whose formulas always fit in their card.
 
 ## Baseline alignment and scaling
 
@@ -172,6 +172,7 @@ scale.Parent = view.root
 ```
 
 Roots and tall brackets follow the `UIScale` too, including the thickness of their lines.
+To keep a formula inside its frame on every screen, use the helper in [`examples/FitFormula.luau`](../examples/FitFormula.luau).
 
 ### Fading
 

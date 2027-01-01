@@ -139,7 +139,7 @@ local function checkSyntax(tex: string): (boolean, { string })
 end
 ```
 
-See [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau) for a full AST validator (flagging errors, unknown commands, and Phase 2 nodes) and an offline `MathLayout.layout` size estimator.
+See [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau) for a check that lists a formula's errors and every part that would be drawn as source code, and for an offline size estimate with `MathLayout.layout`.
 
 ---
 
