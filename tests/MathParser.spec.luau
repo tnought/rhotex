@@ -730,6 +730,16 @@ runTest("safety: the default limits stop endless input", function()
 	assertEq(#children, 512, "tokens read")
 end)
 
+runTest("safety: a limit that is NaN counts as left out, and math.huge means no limit", function()
+	local nan = 0 / 0
+	local deep = string.rep("{", 40) .. "x" .. string.rep("}", 40)
+	local long = string.rep("x", 600)
+	assertEq(#MathParser.parse(deep, { maxDepth = nan }).errors, 1, "maxDepth NaN")
+	assertEq(#MathParser.parse(long, { maxTokens = nan }).errors, 1, "maxTokens NaN")
+	assertEq(#MathParser.parse(deep, { maxDepth = math.huge }).errors, 0, "maxDepth math.huge")
+	assertEq(#MathParser.parse(long, { maxTokens = math.huge }).errors, 0, "maxTokens math.huge")
+end)
+
 runTest("safety: max token limit truncates oversized input cleanly", function()
 	local longExpr = string.rep("x+", 200) .. "x"
 	assertTrue(#MathParser.parse(longExpr, { maxTokens = 50 }).errors >= 1, "expected token limit error")

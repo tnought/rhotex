@@ -990,12 +990,15 @@ local MathParser = {}
 -- For the specs, which check something about every command.
 MathParser.symbols = GREEK_AND_SYMBOLS
 
-function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
-	local maxDepth = if options and options.maxDepth then options.maxDepth else DEFAULT_MAX_DEPTH
-	local maxTokens = if options and options.maxTokens then options.maxTokens else DEFAULT_MAX_TOKENS
+-- The default stands in for a limit that is left out, or that is NaN after a division by zero.
+local function limitOr(limit: number?, default: number): number
+	return if limit == nil or limit ~= limit then default else limit
+end
 
+function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
+	local given: ParseOptions = options or {}
 	local errors: { string } = {}
-	local tokens = tokenize(tex, maxTokens, errors)
+	local tokens = tokenize(tex, limitOr(given.maxTokens, DEFAULT_MAX_TOKENS), errors)
 
 	local state: ParserState = {
 		source = tex,
@@ -1003,7 +1006,7 @@ function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
 		index = 1,
 		readTo = 0,
 		depth = 0,
-		maxDepth = maxDepth,
+		maxDepth = limitOr(given.maxDepth, DEFAULT_MAX_DEPTH),
 		upright = false,
 		errors = errors,
 	}

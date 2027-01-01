@@ -343,18 +343,9 @@ runTest("size: nested scripts round at each step and stop at the minimum", funct
 	assertEq(childrenOf(inner)[2].payload.fontSize, 11, "third script")
 end)
 
-runTest("size: NaN counts as left out", function()
-	local nan = 0 / 0
+runTest("size: NaN and infinity count as left out", function()
 	local tex = "x^2+\\frac{a}{b_1}"
 	local plain = layout(tex)
-	local options: LayoutOptions = {
-		fontSize = nan,
-		minFontSize = nan,
-		fracScale = nan,
-		scriptScale = nan,
-		ascentRatio = nan,
-		mathAxisRatio = nan,
-	}
 	local function assertSame(box: Box, expected: Box)
 		for _, field in { "x", "y", "width", "ascent", "descent" } do
 			assertEq((box :: any)[field], (expected :: any)[field], field)
@@ -363,7 +354,17 @@ runTest("size: NaN counts as left out", function()
 			assertSame(child, childrenOf(expected)[i])
 		end
 	end
-	assertSame(layout(tex, options), plain)
+	for _, accident in { 0 / 0, math.huge, -math.huge } do
+		local options: LayoutOptions = {
+			fontSize = accident,
+			minFontSize = accident,
+			fracScale = accident,
+			scriptScale = accident,
+			ascentRatio = accident,
+			mathAxisRatio = accident,
+		}
+		assertSame(layout(tex, options), plain)
+	end
 end)
 
 local serif = "rbxasset://fonts/families/Merriweather.json"

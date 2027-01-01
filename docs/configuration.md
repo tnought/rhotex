@@ -3,6 +3,7 @@
 Pass an options table as the third argument to `RhoTeX.render(container, tex, options)`.
 Every field is optional.
 Numeric options that are omitted or `NaN` fall back to their defaults.
+So do infinite ones, except that `math.huge` switches off the limits `maxDepth` and `maxTokens`.
 
 ## Render options
 

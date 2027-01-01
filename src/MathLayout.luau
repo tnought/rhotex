@@ -433,9 +433,9 @@ local function fontSizeInPixels(size: number): number
 	return math.clamp(math.round(size), 1, 100)
 end
 
--- The default stands in for an option that is left out, or that is NaN after a division by zero.
+-- The default stands in for an option that is left out, or that is NaN or infinite after a division by zero.
 local function numberOr(value: number?, default: number): number
-	return if value == nil or value ~= value then default else value
+	return if value and math.abs(value) < math.huge then value else default
 end
 
 local function resolveConfig(options: LayoutOptions?): ResolvedConfig
