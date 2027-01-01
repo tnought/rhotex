@@ -450,24 +450,30 @@ local function addError(state: ParserState, msg: string)
 	table.insert(state.errors, msg)
 end
 
+local function addUnexpected(state: ParserState, tok: Token, place: string?)
+	local written = string.sub(state.source, tok.pos, tok.last)
+	addError(state, string.format("Unexpected token '%s'%s at position %d", written, place or "", tok.pos))
+end
+
 -- The source text from `firstPos` to the last thing read, exactly as it was written.
 local function sourceFrom(state: ParserState, firstPos: number): string
 	return string.sub(state.source, firstPos, state.readTo)
 end
 
-local function commandText(name: string): string
+-- What a command draws as plain text, or nil if it can't.
+local function commandText(name: string): string?
 	local symbol = GREEK_AND_SYMBOLS[name]
 	if symbol ~= nil then
 		return symbol.text
 	elseif UPRIGHT_FUNCS[name] ~= nil then
 		return UPRIGHT_FUNCS[name].text
 	end
-	return ESCAPED_LITERALS[name] or SPACE_COMMANDS[name] or ("\\" .. name)
+	return ESCAPED_LITERALS[name] or SPACE_COMMANDS[name]
 end
 
--- Reads a {...} group as plain text, or returns nil if there isn't one. \text keeps the spaces between
--- its words; math-mode groups such as \operatorname ignore them.
-local function readPlainGroup(state: ParserState, keepSpaces: boolean): string?
+-- Reads a {...} group as plain text, or returns nil if there isn't one. `drawnBy` is the command that draws the text,
+-- "text" or "operatorname". Only \text keeps the spaces between words. A group that isn't drawn isn't checked either.
+local function readPlainGroup(state: ParserState, drawnBy: string?): string?
 	local open = peek(state)
 	if open.kind ~= "lbrace" then
 		return nil
@@ -476,25 +482,44 @@ local function readPlainGroup(state: ParserState, keepSpaces: boolean): string?
 
 	local parts: { string } = {}
 	local braceDepth = 1
-	local previous = open
 	while braceDepth > 0 do
 		local tok = peek(state)
 		if tok.kind == "eof" then
 			addError(state, string.format("Missing closing '}' for group at position %d", open.pos))
 			break
 		end
-		consume(state)
-		if keepSpaces and tok.pos > previous.last + 1 then
+		if drawnBy == "text" and tok.pos > state.readTo + 1 then
 			table.insert(parts, " ")
 		end
+		consume(state)
 		if tok.kind == "lbrace" then
 			braceDepth += 1
 		elseif tok.kind == "rbrace" then
 			braceDepth -= 1
+		elseif tok.kind == "command" then
+			local text = commandText(tok.value)
+			if text == nil and drawnBy then
+				while peek(state).kind == "lbrace" do
+					readPlainGroup(state)
+				end
+				text = sourceFrom(state, tok.pos)
+				addError(
+					state,
+					string.format(
+						"Unsupported command '\\%s' inside \\%s at position %d",
+						tok.value,
+						drawnBy,
+						tok.pos
+					)
+				)
+			end
+			table.insert(parts, text or "\\" .. tok.value)
 		else
-			table.insert(parts, if tok.kind == "command" then commandText(tok.value) else tok.value)
+			if drawnBy and (tok.value == "$" or tok.kind == "rowsep") then
+				addUnexpected(state, tok)
+			end
+			table.insert(parts, tok.value)
 		end
-		previous = tok
 	end
 	return table.concat(parts)
 end
@@ -553,7 +578,7 @@ local function parseUnsupportedEnvironment(state: ParserState, envName: string, 
 		end
 		consume(state)
 		if tok.kind == "command" and (tok.value == "begin" or tok.value == "end") then
-			if readPlainGroup(state, false) == envName then
+			if readPlainGroup(state) == envName then
 				openCount += if tok.value == "begin" then 1 else -1
 			end
 		end
@@ -578,7 +603,7 @@ local function parseMatrix(state: ParserState, envName: string, startPos: number
 		local tok = peek(state)
 		if tok.kind == "command" and tok.value == "end" then
 			consume(state)
-			local endName = readPlainGroup(state, false)
+			local endName = readPlainGroup(state)
 			if endName ~= envName then
 				addError(
 					state,
@@ -604,10 +629,7 @@ local function parseMatrix(state: ParserState, envName: string, startPos: number
 			table.insert(rows, currentRow)
 			currentRow = {}
 		elseif not (sep.kind == "command" and sep.value == "end") then
-			addError(
-				state,
-				string.format("Unexpected token '%s' in %s at position %d", sep.value, envName, sep.pos)
-			)
+			addUnexpected(state, sep, " in " .. envName)
 			consume(state)
 		end
 	end
@@ -634,19 +656,19 @@ local function skipTooDeep(state: ParserState): AstNode
 		state,
 		string.format("Maximum recursion depth (%d) exceeded at position %d", state.maxDepth, first.pos)
 	)
-	if readPlainGroup(state, false) == nil then
+	if readPlainGroup(state) == nil then
 		consume(state)
 		local closing = CLOSED_BY[first.value]
 		local openCount = if closing then 1 else 0
 		-- A } ends a group around this one, so the closing command is missing.
 		while openCount > 0 and peek(state).kind ~= "rbrace" and peek(state).kind ~= "eof" do
-			if readPlainGroup(state, false) == nil then
+			if readPlainGroup(state) == nil then
 				local name = consume(state).value
 				openCount += if name == first.value then 1 elseif name == closing then -1 else 0
 			end
 		end
 		if closing == "end" then
-			readPlainGroup(state, false)
+			readPlainGroup(state)
 		elseif closing == "right" and openCount == 0 then
 			parseDelimiterToken(state)
 		end
@@ -725,6 +747,9 @@ parseAtom = function(state: ParserState): AstNode
 	elseif TYPED_BIG_OPS[tok.value] then
 		return { kind = "BigOp", symbol = tok.value, rawTex = tok.value }
 	elseif tok.kind == "symbol" or tok.kind == "lbrack" or tok.kind == "rbrack" then
+		if tok.value == "$" then
+			addUnexpected(state, tok)
+		end
 		local display = if tok.value == "-" then "−" else tok.value
 		return { kind = "Glyph", text = display, style = "normal" }
 	elseif tok.kind == "command" then
@@ -796,7 +821,7 @@ parseAtom = function(state: ParserState): AstNode
 			local symbol = parseDelimiterToken(state)
 			return { kind = "Bracket", symbol = symbol, size = sized.size, side = sized.side }
 		elseif name == "begin" then
-			local envName = readPlainGroup(state, false)
+			local envName = readPlainGroup(state)
 			if envName == nil then
 				addError(
 					state,
@@ -821,7 +846,7 @@ parseAtom = function(state: ParserState): AstNode
 			if isStarred then
 				consume(state)
 			end
-			local plain = readPlainGroup(state, name == "text")
+			local plain = readPlainGroup(state, name)
 			if plain ~= nil then
 				return {
 					kind = "Glyph",
@@ -863,7 +888,7 @@ parseAtom = function(state: ParserState): AstNode
 		else
 			-- Keep the brace arguments with the command, so a custom Fallback renderer gets all of \overset{a}{b}.
 			while peek(state).kind == "lbrace" do
-				readPlainGroup(state, false)
+				readPlainGroup(state)
 			end
 			return {
 				kind = "Fallback",
@@ -873,7 +898,7 @@ parseAtom = function(state: ParserState): AstNode
 		end
 	end
 
-	addError(state, string.format("Unexpected token '%s' at position %d", tok.value, tok.pos))
+	addUnexpected(state, tok)
 	return { kind = "Glyph", text = "", style = "normal" }
 end
 
@@ -903,7 +928,7 @@ local function parseScriptedAtom(state: ParserState): AstNode
 	local base: AstNode
 	if first.kind == "sup" or first.kind == "sub" then
 		-- As in LaTeX, the script hangs on nothing. It's reported because something is probably missing.
-		addError(state, string.format("Unexpected token '%s' at position %d", first.value, first.pos))
+		addUnexpected(state, first)
 		base = { kind = "Row", children = {} }
 	elseif state.upright and wordPart(first) ~= nil then
 		base = readWord(state)
@@ -1016,12 +1041,9 @@ function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
 	while peek(state).kind ~= "eof" do
 		-- No group is open that this token could end, so it's skipped, and what follows it is still read.
 		local stray = consume(state)
-		addError(
-			state,
-			string.format("Unexpected token '%s' at position %d", sourceFrom(state, stray.pos), stray.pos)
-		)
+		addUnexpected(state, stray)
 		if stray.value == "end" then
-			readPlainGroup(state, false)
+			readPlainGroup(state)
 		end
 		readAtoms(state, false, children)
 	end

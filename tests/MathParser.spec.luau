@@ -460,6 +460,11 @@ runTest("valid: cells of a matrix and of cases", function()
 	checkTree("\\begin{matrix} a & \\\\ & b \\end{matrix}", "⟪/a/ & [] ; [] & /b/⟫", 0)
 	checkTree("\\begin{cases} 1 & x > 0 \\\\ 0 \\end{cases}", "{left⟪1 & [/x/ > 0] ; 0⟫", 0)
 	checkTree("\\begin{pmatrix}\\end{pmatrix}", "()⟪⟫", 0)
+	assertEq(
+		MathParser.parse("\\begin{matrix}\\right) a\\end{matrix}").errors[1],
+		"Unexpected token '\\right' in matrix at position 15",
+		"message"
+	)
 end)
 
 runTest("valid: the length after \\\\ is read and has no effect", function()
@@ -561,6 +566,27 @@ end)
 runTest("malformed: unclosed \\text and \\begin name groups", function()
 	assertTrue(#MathParser.parse("\\text{abc").errors >= 1, "expected unclosed \\text error")
 	assertTrue(#MathParser.parse("\\begin{pmatrix").errors >= 1, "expected unclosed \\begin name error")
+end)
+
+runTest("malformed: code inside \\text is reported, and shown as it was written", function()
+	checkTree("\\text{a \\textbf{b {c}} d}", "a \\textbf{b {c}} d", 1)
+	checkTree("\\text{\\foo{x} {y}z}", "\\foo{x} {y}z", 1)
+	checkTree("\\operatorname{\\foo x}", "\\foox", 1)
+	checkTree("\\text{a \\\\ b}", "a \\\\ b", 1)
+	checkTree("\\text{if $x > 0$}", "if $x > 0$", 2)
+	assertEq(
+		MathParser.parse("\\text{a \\textbf{b}}").errors[1],
+		"Unsupported command '\\textbf' inside \\text at position 9",
+		"message"
+	)
+	checkTree("\\mbox{if $x$ \\foo}", "<\\mbox{if $x$ \\foo}>", 0)
+	checkTree("\\begin{pmatrix\\foo} a", "<\\begin{pmatrix\\foo} a>", 1)
+end)
+
+runTest("malformed: dollar signs around a formula are reported", function()
+	checkTree("$x$", "[$ /x/ $]", 2)
+	checkTree("\\$5", "[$ 5]", 0)
+	assertEq(MathParser.parse("x$").errors[1], "Unexpected token '$' at position 2", "message")
 end)
 
 runTest("malformed: unclosed unsupported environment", function()

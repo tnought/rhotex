@@ -33,7 +33,7 @@ Greek letters are drawn in `fonts.symbol`, whose default (Guru) has no italic, s
 - **Built-in upright functions (`style = "op"`):** `\sin`, `\cos`, `\tan`, `\cot`, `\sec`, `\csc`, `\arcsin`, `\arccos`, `\arctan`, `\sinh`, `\cosh`, `\tanh`, `\log`, `\ln`, `\exp`, `\lim`, `\limsup`, `\liminf`, `\det`, `\max`, `\min`, `\sup`, `\inf`, `\gcd`, `\Pr`, `\arg`, `\deg`, `\dim`, `\hom`, `\ker`, and `\mod` / `\bmod`.
 - **Custom operator names:** `\operatorname{name}` renders `name` with `style = "op"` (spaces inside the braces are ignored). `\operatorname*{name}` takes its subscript below it, like `\lim`.
 - **Upright text vs upright math:**
-  - `\text{if } x > 0` preserves spaces between words (collapsing whitespace runs to single spaces) and renders upright plain text.
+  - `\text{if } x > 0` preserves spaces between words (collapsing whitespace runs to single spaces) and renders upright plain text. It holds words only, so close it before any math: `\text{if $x > 0$}` isn't supported.
   - `\mathrm{kg}` ignores spaces, draws adjacent letters, digits, and lowercase Greek letters as one upright word, and still parses math syntax inside the braces (for example `\mathrm{m/s^2}`).
   - Numbers and Greek letters have a font of their own, so a word that mixes them is made of several labels: `CO2` is `CO` and `2`.
 - **Explicit spaces:** `~`, `\ ` (backslash followed by space), `\,`, `\:`, and `\;` each emit one space; `\quad` is five spaces, which is one em in the default font, and `\qquad` is ten.
@@ -117,7 +117,7 @@ Formulas on game screens, as [`examples/GameScreens.luau`](../examples/GameScree
 
 - **Unknown commands:** Rendered as a monospace `Fallback` box containing the command and any immediately following `{...}` brace groups as typed (for example `\hat{x}`).
 - **Unknown environments:** Skipped through the matching `\end{name}` (handling same-name nesting) and emitted as a `Fallback` box with `reason = "Unsupported environment: <name>"`.
-- Unsupported commands and environments add no entries to `view.errors`.
+- Unsupported commands and environments add no entries to `view.errors`, except inside `\text` and `\operatorname`. Those draw plain text, so `\text{a \textbf{b}}` shows the command as its source and records `Unsupported command '\textbf' inside \text at position 9`.
 
 ## Broken input and `view.errors`
 
@@ -127,6 +127,7 @@ RhoTeX draws everything it could read and records each issue with its 1-based by
 - `{a` produces `Missing closing '}' for group at position 1`.
 - `\frac{a` produces both `Missing closing '}' for group at position 6` and `Expected argument at position 8`.
 - `^{14}C` draws the superscript on an empty base and records `Unexpected token '^' at position 1` (use `{}^{14}\mathrm{C}` to avoid the error).
+- `$x^2$` draws the dollar signs as well and records `Unexpected token '$'` for both. Leave such delimiters out, and write a price as `\$5`.
 - `x = 1 \\ y = 2` draws both parts on one line and records `Unexpected token '\\' at position 7`, because `\\` and `&` only separate something inside a matrix or `cases`.
 - Exceeding `maxDepth` (default `16`) skips the over-nested group, such as `{...}`, `\left...\right` or a whole matrix, into a `Fallback` box (`reason = "Max recursion depth exceeded"`) and adds `Maximum recursion depth (16) exceeded at position <pos>` to `view.errors`.
 - Exceeding `maxTokens` (default `512`) stops tokenizing and adds `Token limit (512) exceeded at position <pos>` to `view.errors`.
