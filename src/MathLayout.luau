@@ -403,6 +403,8 @@ local function makeDefaultFonts(): FontTable
 end
 
 local MAX_TEXT_SIZE = 100 -- the largest text that Roblox draws
+-- Fraction bars and roots, as a share of the text size: the same as in LaTeX, and close to the strokes of the signs.
+local LINE_THICKNESS = 0.0346
 
 local function fontSizeInPixels(size: number): number
 	return math.clamp(math.round(size), 1, MAX_TEXT_SIZE)
@@ -685,7 +687,7 @@ end
 
 -- A bracket of any height without space around it, or nil for a character that has no shape here.
 local function drawBracket(symbol: string, height: number, fontSize: number): Box?
-	local thickness = em(fontSize, 0.06, 1) -- as thick as a fraction's rule
+	local thickness = em(fontSize, 0.06, 1) -- thicker than a fraction's rule, as in LaTeX
 	local square = SQUARE_BRACKETS[symbol]
 	local rules: { Box } = {}
 	local width = thickness
@@ -940,7 +942,7 @@ local function layoutFrac(
 
 	-- Without a bar, the two parts need no room for one.
 	local hasBar = node.bar ~= false
-	local ruleThickness = math.max(1, math.round(fontSize * 0.06))
+	local ruleThickness = em(fontSize, LINE_THICKNESS, 1)
 	local ruleGap = if hasBar then math.max(2, math.round(fontSize * 0.14)) else 0
 	local horizPad = if hasBar then math.max(2, math.round(fontSize * 0.12)) else 0
 	local sideGap = if hasBar then math.max(2, math.round(fontSize * 0.1)) else 0
@@ -1175,7 +1177,7 @@ local function layoutSqrt(
 	style: Style
 ): Box
 	local body = layoutNode(node.body, fontSize, config, style)
-	local thickness = em(fontSize, 0.06, 1) -- as thick as a fraction's rule
+	local thickness = em(fontSize, LINE_THICKNESS, 1)
 	local gap = em(fontSize, if style == "display" then 0.06 else 0.03, 1)
 	local pad = em(fontSize, 0.06, 1)
 	local signWidth = em(fontSize, 0.54)

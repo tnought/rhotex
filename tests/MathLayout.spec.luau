@@ -66,11 +66,11 @@ runTest("fonts: resolveFontFace reads a frozen FontSpec and leaves specs alone",
 end)
 
 runTest("frac: the rule sits on the middle of + and =", function()
-	-- In the default font the middle of + and = is a quarter of the text size above the baseline.
+	-- The middle of + and = is a quarter of the text size above the baseline, and Roblox draws it half a pixel lower.
 	local box = layout("\\frac{a}{b}", { fontSize = 40 })
 	local rule = childrenOf(box)[2]
 	assertEq(rule.kind, "Rule", "second child")
-	assertEq(box.ascent - (rule.y + rule.ascent / 2), 10, "rule centre above the baseline")
+	assertEq(box.ascent - (rule.y + rule.ascent / 2), 9.5, "rule centre above the baseline")
 end)
 
 runTest("fallback: the text to draw is the text that was measured", function()
@@ -982,6 +982,16 @@ runTest("frac: payload.ruleY matches the rule's position", function()
 	assertEq(frac.payload.ruleY, childrenOf(frac)[2].y, "ruleY")
 end)
 
+runTest("frac: the bar is as thick as in LaTeX, and at least a pixel", function()
+	-- 0.04 of LaTeX's size. At the same height of capitals, that size is 0.8654 of ours.
+	for size, thickness in { [8] = 1, [24] = 1, [43] = 1, [44] = 2, [72] = 2, [73] = 3, [100] = 3 } do
+		assertEq(thickness, math.max(1, math.round(0.04 * 0.8654 * size)), "LaTeX's at size " .. size)
+		local bar = childrenOf(layout("\\frac{a}{b}", { fontSize = size }))[2]
+		assertEq(height(bar), thickness, "height at size " .. size)
+		assertEq(bar.payload.thickness, thickness, "payload at size " .. size)
+	end
+end)
+
 runTest("frac: neither argument touches the rule", function()
 	local parts = childrenOf(layout("\\frac{x^2}{y_3}"))
 	local num, rule, den = parts[1], parts[2], parts[3]
@@ -1005,7 +1015,7 @@ end)
 runTest("frac: mathAxisRatio sets the height of the rule", function()
 	local frac = layout("\\frac{a}{b}", { fontSize = 40, mathAxisRatio = 0.4 })
 	local rule = childrenOf(frac)[2]
-	assertEq(frac.ascent - (rule.y + rule.ascent / 2), 16, "rule centre above the baseline")
+	assertEq(frac.ascent - (rule.y + rule.ascent / 2), 15.5, "rule centre above the baseline")
 end)
 
 runTest("frac: successive arguments shrink to the minimum", function()
