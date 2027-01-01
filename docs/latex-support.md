@@ -127,6 +127,7 @@ RhoTeX draws everything it could read and records each issue with its 1-based by
 - `{a` produces `Missing closing '}' for group at position 1`.
 - `\frac{a` produces both `Missing closing '}' for group at position 6` and `Expected argument at position 8`.
 - `^{14}C` draws the superscript on an empty base and records `Unexpected token '^' at position 1` (use `{}^{14}\mathrm{C}` to avoid the error).
+- `x = 1 \\ y = 2` draws both parts on one line and records `Unexpected token '\\' at position 7`, because `\\` and `&` only separate something inside a matrix or `cases`.
 - Exceeding `maxDepth` (default `16`) skips the over-nested group into a `Fallback` box (`reason = "Max recursion depth exceeded"`) and adds `Maximum recursion depth (16) exceeded at position <pos>` to `view.errors`.
 - Exceeding `maxTokens` (default `512`) stops tokenizing and adds `Token limit (512) exceeded at position <pos>` to `view.errors`.
 

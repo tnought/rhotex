@@ -946,23 +946,25 @@ local function parseScriptedAtom(state: ParserState): AstNode
 	}
 end
 
-parseRow = function(state: ParserState, stopOnRBrack: boolean): AstNode
-	local children: { AstNode } = {}
-
+-- Adds everything up to the end of the row to `children`.
+local function readAtoms(state: ParserState, stopOnRBrack: boolean, children: { AstNode })
 	while not isRowStop(peek(state), stopOnRBrack) do
 		local before = state.index
-		local node = parseScriptedAtom(state)
-		table.insert(children, node)
+		table.insert(children, parseScriptedAtom(state))
 		if state.index == before then
 			consume(state)
 		end
 	end
+end
 
-	if #children == 1 then
-		return children[1]
-	end
+local function rowOf(children: { AstNode }): AstNode
+	return if #children == 1 then children[1] else { kind = "Row", children = children }
+end
 
-	return { kind = "Row", children = children }
+parseRow = function(state: ParserState, stopOnRBrack: boolean): AstNode
+	local children: { AstNode } = {}
+	readAtoms(state, stopOnRBrack, children)
+	return rowOf(children)
 end
 
 local MathParser = {}
@@ -988,18 +990,23 @@ function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
 		errors = errors,
 	}
 
-	local ast = parseRow(state, false)
-
-	local trailing = peek(state)
-	if trailing.kind ~= "eof" then
+	local children: { AstNode } = {}
+	readAtoms(state, false, children)
+	while peek(state).kind ~= "eof" do
+		-- No group is open that this token could end, so it's skipped, and what follows it is still read.
+		local stray = consume(state)
 		addError(
 			state,
-			string.format("Unexpected trailing token '%s' at position %d", trailing.value, trailing.pos)
+			string.format("Unexpected token '%s' at position %d", sourceFrom(state, stray.pos), stray.pos)
 		)
+		if stray.value == "end" then
+			readPlainGroup(state, false)
+		end
+		readAtoms(state, false, children)
 	end
 
 	return {
-		ast = ast,
+		ast = rowOf(children),
 		errors = errors,
 	}
 end

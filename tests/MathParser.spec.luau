@@ -400,9 +400,9 @@ runTest("malformed: a missing or unknown bracket", function()
 end)
 
 runTest("malformed: \\middle without \\left", function()
-	checkTree("a \\middle| b", "/a/", 1)
+	checkTree("a \\middle| b", "[/a/ | /b/]", 1)
 	checkTree("x^\\middle", "/x/^", 2)
-	checkTree("\\left( {a \\middle| b} \\right)", "⟦( /a/ ¦| /b/ ⟧", 3)
+	checkTree("\\left( {a \\middle| b} \\right)", "[⟦( /a/ ¦| /b/ ⟧ )]", 4)
 end)
 
 runTest("commands: names that take their subscript below them", function()
@@ -480,13 +480,18 @@ runTest("malformed: unclosed brace group", function()
 	assertEq(res.ast.kind, "Frac", "still produces Frac node")
 end)
 
-runTest("malformed: stray closing brace at top level", function()
-	assertTrue(#MathParser.parse("x + 1}").errors >= 1, "expected trailing token error")
-end)
-
-runTest("malformed: stray matrix separators outside environment", function()
-	assertTrue(#MathParser.parse("a & b").errors >= 1, "expected error on stray &")
-	assertTrue(#MathParser.parse("a \\\\ b").errors >= 1, "expected error on stray \\\\")
+runTest("malformed: a token that ends nothing is reported, and what follows it is still read", function()
+	checkTree("x + 1}", "[/x/ + 1]", 1)
+	checkTree("a } b } c", "[/a/ /b/ /c/]", 2)
+	checkTree("x = 1 \\\\ y = 2", "[/x/ = 1 /y/ = 2]", 1)
+	checkTree("a & {b & c}", "[/a/ /b/ /c/]", 4)
+	checkTree("a \\right) b", "[/a/ ) /b/]", 1)
+	checkTree("a \\end{pmatrix} b", "[/a/ /b/]", 1)
+	local tokens: { [string]: string } =
+		{ ["x\\\\[4pt]y"] = "\\\\[4pt]", ["x\\right)"] = "\\right", ["x&"] = "&" }
+	for tex, token in tokens do
+		assertEq(MathParser.parse(tex).errors[1], "Unexpected token '" .. token .. "' at position 2", tex)
+	end
 end)
 
 runTest("malformed: missing arguments on frac", function()
@@ -514,10 +519,6 @@ runTest("malformed: missing matching \\right for \\left", function()
 	local res = MathParser.parse("\\left( x + 1")
 	assertTrue(#res.errors >= 1, "expected missing \\right error")
 	assertEq((res.ast :: MathParser.DelimNode).right, "", "empty right delim")
-end)
-
-runTest("malformed: orphan \\right without \\left", function()
-	assertTrue(#MathParser.parse("x + 1 \\right)").errors >= 1, "expected trailing \\right error")
 end)
 
 runTest("malformed: leading superscript and subscript without base", function()
