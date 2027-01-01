@@ -322,13 +322,6 @@ for _, bracket in BRACKETS do
 	end
 end
 
--- Brackets of LaTeX's that RhoTeX can't draw yet.
-local OTHER_BRACKETS = string.split(
-	"uparrow downarrow updownarrow Uparrow Downarrow Updownarrow backslash lgroup rgroup lmoustache rmoustache "
-		.. "llbracket rrbracket ulcorner urcorner llcorner lrcorner",
-	" "
-)
-
 -- \big, \bigl, \bigr, \bigm and the three larger sizes of each.
 local SIZED_BRACKETS: { [string]: { size: number, side: BracketSide } } = {}
 for name, size in { big = 1.2, Big = 1.8, bigg = 2.4, Bigg = 3 } :: { [string]: number } do
@@ -354,6 +347,25 @@ local ESCAPED_LITERALS: { [string]: string } = {
 	["$"] = "$",
 	["|"] = "‖",
 }
+
+-- The brackets that can follow \left, \middle, \right or \big, as characters and as commands. A dot stands for none.
+local TYPED_DELIMITERS: { [string]: string } = { ["<"] = "⟨", [">"] = "⟩", ["."] = "" }
+for _, code in utf8.codes("()[]/|‖⟨⟩⌊⌋⌈⌉") do
+	TYPED_DELIMITERS[utf8.char(code)] = utf8.char(code)
+end
+local COMMAND_DELIMITERS: { [string]: string } = {}
+for name, bracket in BRACKETS do
+	COMMAND_DELIMITERS[name] = bracket.symbol
+end
+for _, name in { "{", "}", "lbrace", "rbrace", "lbrack", "rbrack", "|", "vert", "Vert" } do
+	COMMAND_DELIMITERS[name] = ESCAPED_LITERALS[name]
+end
+-- LaTeX has these too, but RhoTeX can't draw them yet.
+local OTHER_DELIMITERS = string.split(
+	"uparrow downarrow updownarrow Uparrow Downarrow Updownarrow arrowvert Arrowvert bracevert backslash "
+		.. "lgroup rgroup lmoustache rmoustache llbracket rrbracket ulcorner urcorner llcorner lrcorner",
+	" "
+)
 
 local function tokenize(src: string, maxTokens: number, errors: { string }): { Token }
 	local tokens: { Token } = {}
@@ -550,29 +562,19 @@ local function isRowStop(tok: Token, stopOnRBrack: boolean): boolean
 	return tok.kind == "command" and (tok.value == "middle" or tok.value == "right" or tok.value == "end")
 end
 
--- Reads the bracket after \left, \middle, \right or \big. "." stands for none. What is no bracket is left alone: it
--- belongs to the formula, or closes a group around the missing bracket.
+-- Reads the bracket after \left, \middle, \right or \big. What is no bracket is left alone: it belongs to the formula, or
+-- closes a group around the missing bracket.
 local function parseDelimiterToken(state: ParserState): string
 	local tok = peek(state)
-	if tok.kind == "symbol" or tok.kind == "lbrack" or tok.kind == "rbrack" then
+	local isCommand = tok.kind == "command"
+	local symbol = if isCommand then COMMAND_DELIMITERS[tok.value] else TYPED_DELIMITERS[tok.value]
+	if symbol ~= nil then
 		consume(state)
-		if tok.value == "<" then
-			return "⟨"
-		elseif tok.value == ">" then
-			return "⟩"
-		end
-		return if tok.value == "." then "" else tok.value
-	elseif tok.kind == "command" then
-		local bracket = BRACKETS[tok.value]
-		local symbol = if bracket then bracket.symbol else ESCAPED_LITERALS[tok.value]
-		if symbol ~= nil then
-			consume(state)
-			return symbol
-		elseif table.find(OTHER_BRACKETS, tok.value) then
-			consume(state)
-			addError(state, string.format("Unsupported delimiter \\%s at position %d", tok.value, tok.pos))
-			return ""
-		end
+		return symbol
+	elseif isCommand and table.find(OTHER_DELIMITERS, tok.value) then
+		consume(state)
+		addError(state, string.format("Unsupported delimiter \\%s at position %d", tok.value, tok.pos))
+		return ""
 	end
 	addError(state, string.format("Expected delimiter at position %d", tok.pos))
 	return ""

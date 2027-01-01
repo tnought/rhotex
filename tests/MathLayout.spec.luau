@@ -1471,8 +1471,10 @@ runTest("bracket: a dot draws nothing and takes no room", function()
 	assertEq(layout("\\big.").width, 0, "on its own")
 end)
 
-runTest("bracket: any other character after \\left is drawn as text", function()
-	local parts = childrenOf(layout("\\left! \\frac{a}{b} \\right)"))
+runTest("bracket: a character without a shape is drawn as text", function()
+	local ast = MathParser.parse("\\left( \\frac{a}{b} \\right)").ast :: MathParser.DelimNode
+	ast.left = "!"
+	local parts = childrenOf(MathLayout.layout(ast, { measureText = fakeMeasure }))
 	assertEq(parts[1].kind, "Text", "kind")
 	assertEq(parts[1].payload.text, "!", "text")
 end)

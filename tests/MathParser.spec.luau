@@ -334,6 +334,9 @@ runTest("commands: spaces, fractions, big operators, matrices and brackets", fun
 		["\\vert |"] = "\\Vert ‖",
 		["< ⟨"] = "> ⟩",
 		["⟨ ⟨"] = "⟩ ⟩",
+		["⌊ ⌊"] = "⌋ ⌋",
+		["⌈ ⌈"] = "⌉ ⌉",
+		["‖ ‖"] = "‖ ‖",
 		["/ /"] = ". ",
 	}
 	for left, right in brackets do
@@ -389,21 +392,31 @@ runTest("malformed: a missing or unknown bracket", function()
 	checkTree("{\\left} + y", "[[⟦ [] ⟧] + /y/]", 2)
 	checkTree("{\\big} + y", "[[ord*1.2] + /y/]", 1)
 	checkTree("\\left( a \\right", "⟦( /a/ ⟧", 1)
-	checkTree("\\left\\uparrow a \\right\\rgroup", "⟦ /a/ ⟧", 2)
-	checkTree("\\left+ x \\right)", "⟦+ /x/ )⟧", 0)
 	for _, tex in { "{\\left} + y", "{\\big} + y", "\\left\\uparrow a \\right)" } do
 		for _, message in MathParser.parse(tex).errors do
 			assertTrue(string.find(message, "position %d+$") ~= nil, message)
 		end
 	end
-	local message = MathParser.parse("\\big\\uparrow").errors[1]
-	assertEq(message, "Unsupported delimiter \\uparrow at position 5", "a bracket of LaTeX's")
+end)
+
+runTest("malformed: a bracket of LaTeX's that isn't supported is left out", function()
+	local names = "uparrow downarrow updownarrow Uparrow Downarrow Updownarrow arrowvert Arrowvert bracevert backslash "
+		.. "lgroup rgroup lmoustache rmoustache llbracket rrbracket ulcorner urcorner llcorner lrcorner"
+	for name in string.gmatch(names, "%a+") do
+		checkTree(`\\left\\{name} x \\right)`, "⟦ /x/ )⟧", 1)
+		local message = MathParser.parse(`\\big\\{name}`).errors[1]
+		assertEq(message, `Unsupported delimiter \\{name} at position 5`, "message")
+	end
 end)
 
 runTest("malformed: what is no bracket after \\left or \\big stays in the formula", function()
 	checkTree("\\left x + 1 \\right)", "⟦ [/x/ + 1] )⟧", 1)
 	checkTree("\\left 12 \\right) y", "[⟦ 12 )⟧ /y/]", 1)
 	checkTree("\\big x", "[ord*1.2 /x/]", 1)
+	checkTree("\\left - x \\right)", "⟦ [− /x/] )⟧", 1)
+	checkTree("\\left( a \\middle = b \\right + c", "[⟦( /a/ ¦ [= /b/] ⟧ + /c/]", 2)
+	checkTree("\\left ∑_i x \\right)", "⟦ [∑_/i/ /x/] )⟧", 1)
+	checkTree("\\big + x", "[ord*1.2 + /x/]", 1)
 	checkTree("\\big^2", "ord*1.2^2", 1)
 	checkTree("\\left( a \\middle b \\right c", "[⟦( /a/ ¦ /b/ ⟧ /c/]", 2)
 	checkTree("\\left{x}\\right}", "⟦ /x/ ⟧", 3)
@@ -411,6 +424,9 @@ runTest("malformed: what is no bracket after \\left or \\big stays in the formul
 	checkTree("\\left \\begin{matrix} a \\end{matrix} \\right)", "⟦ ⟪/a/⟫ )⟧", 1)
 	checkTree("\\big\\left( x \\right)", "[ord*1.2 ⟦( /x/ )⟧]", 1)
 	checkTree("\\left\\foo a \\right)", "⟦ [<\\foo> /a/] )⟧", 1)
+	for _, sign in { "%", "_", "&", "#", "$" } do
+		checkTree(`\\left\\{sign} a \\right)`, `⟦ [{sign} /a/] )⟧`, 1)
+	end
 	assertEq(MathParser.parse("\\big x").errors[1], "Expected delimiter at position 6", "message")
 end)
 
