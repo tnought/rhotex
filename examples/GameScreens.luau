@@ -202,10 +202,10 @@ function GameScreens.mount(container: Instance): () -> ()
 		-- A formula lets clicks through to the button it's on.
 		local button =
 			addButton(quiz.footer, "", UDim2.new((i - 1) / 3, 4 * (i - 1), 0, 0), UDim2.new(1 / 3, -8, 1, 0))
-		addSlot(button, 16).show(answer)
 		button.Activated:Connect(function()
 			button.BackgroundColor3 = if i == 2 then RIGHT else WRONG
 		end)
+		addSlot(button, 16).show(answer)
 	end
 
 	local lab = addCard(scroll, 5, "Rotation lab")

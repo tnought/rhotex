@@ -156,8 +156,8 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 		end
 	end
 
-	updatePreview()
-
+	-- Drawing can wait for a font, and nobody should have to wait for that to type or to submit.
+	task.spawn(updatePreview)
 	local textConn = input:GetPropertyChangedSignal("Text"):Connect(updatePreview)
 
 	local submitConn = submitButton.Activated:Connect(function()

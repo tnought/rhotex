@@ -70,7 +70,8 @@ function ReactiveFormulaCard.create(parent: Instance, initialTex: string?, optio
 		end
 	end
 
-	setFormula(initialTex or [[E = mc^2]])
+	-- Drawing can wait for a font. The card doesn't, so what is typed meanwhile isn't missed.
+	task.spawn(setFormula, initialTex or [[E = mc^2]])
 
 	local function destroy()
 		slot.clear()

@@ -156,6 +156,15 @@ function InlineBaseline.mount(container: Instance): () -> ()
 	}
 
 	local rows: { InlineRow } = {}
+	-- Before the rows are drawn, because that can wait for a font.
+	local conn = toggle.Activated:Connect(function()
+		showGuide = not showGuide
+		toggle.Text = if showGuide then "Baseline guide: ON" else "Baseline guide: OFF"
+		for _, row in ipairs(rows) do
+			row.guide.Visible = showGuide
+		end
+	end)
+
 	for index, sample in ipairs(samples) do
 		local row = InlineBaseline.mountInline(root, sample.prefix, sample.tex, {
 			fontSize = 28,
@@ -164,14 +173,6 @@ function InlineBaseline.mount(container: Instance): () -> ()
 		row.frame.LayoutOrder = index + 1
 		table.insert(rows, row)
 	end
-
-	local conn = toggle.Activated:Connect(function()
-		showGuide = not showGuide
-		toggle.Text = if showGuide then "Baseline guide: ON" else "Baseline guide: OFF"
-		for _, row in ipairs(rows) do
-			row.guide.Visible = showGuide
-		end
-	end)
 
 	return function()
 		conn:Disconnect()
