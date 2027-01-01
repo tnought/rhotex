@@ -1,6 +1,6 @@
 --!strict
 -- ReplicatedStorage/RhoTeX/MathLayout.luau
--- Layer 2: AST -> coordinate-space BoxTree (Text, Row, Frac, Script, Sqrt, Delim, Bracket, BigOp, Fallback rules).
+-- Layer 2: AST -> coordinate-space BoxTree with one rule for each kind of node.
 
 local MathParser = require("./MathParser")
 local MathShapes = require("./MathShapes")
@@ -750,19 +750,10 @@ local function layoutDelim(
 	return layoutFence(symbols, bodies, fontSize, config)
 end
 
-local function layoutFallback(
-	rawTex: string,
-	reason: string,
-	placeholder: string?,
-	fontSize: number,
-	config: ResolvedConfig
-): Box
+local function layoutFallback(rawTex: string, reason: string, fontSize: number, config: ResolvedConfig): Box
 	local fontSpec = config.fonts.mono
 	-- One line, whatever the source looks like: a line break would make the label two lines tall.
-	local displayText = if placeholder
-		then placeholder
-		elseif rawTex ~= "" then (string.gsub(rawTex, "%s+", " "))
-		else "?"
+	local displayText = if rawTex ~= "" then (string.gsub(rawTex, "%s+", " ")) else "?"
 
 	local size: FallbackMetrics? = if config.measureFallback ~= nil
 		then config.measureFallback(rawTex, fontSize)
@@ -797,6 +788,8 @@ local function atomClass(node: AstNode): AtomClass?
 		return atomClass(node.base)
 	elseif node.kind == "Delim" then
 		return "inner"
+	elseif node.kind == "Matrix" then
+		return if node.delim ~= nil then "inner" else "ord"
 	elseif node.kind == "Bracket" then
 		return node.side
 	elseif node.kind == "BigOp" then
@@ -899,10 +892,12 @@ local function layoutFrac(
 	local numHeight = numBox.ascent + numBox.descent
 	local denHeight = denBox.ascent + denBox.descent
 
+	-- Without a bar, the two parts need no room for one.
+	local hasBar = node.bar ~= false
 	local ruleThickness = math.max(1, math.round(fontSize * 0.06))
-	local ruleGap = math.max(2, math.round(fontSize * 0.14))
-	local horizPad = math.max(2, math.round(fontSize * 0.12))
-	local sideGap = math.max(2, math.round(fontSize * 0.1))
+	local ruleGap = if hasBar then math.max(2, math.round(fontSize * 0.14)) else 0
+	local horizPad = if hasBar then math.max(2, math.round(fontSize * 0.12)) else 0
+	local sideGap = if hasBar then math.max(2, math.round(fontSize * 0.1)) else 0
 	local axisHeight = math.round(fontSize * config.mathAxisRatio)
 
 	local innerWidth = math.max(numBox.width, denBox.width)
@@ -932,8 +927,8 @@ local function layoutFrac(
 		width = totalWidth,
 		ascent = ascent,
 		descent = descent,
-		payload = { ruleY = ruleY },
-		children = { numBox, bar, denBox },
+		payload = if hasBar then { ruleY = ruleY } else {},
+		children = if hasBar then { numBox, bar, denBox } else { numBox, denBox },
 	}
 end
 
@@ -1170,6 +1165,52 @@ local function layoutSqrt(
 	return groupBox(bar.x + bar.width, body.y + body.ascent, body.descent, children)
 end
 
+local function layoutMatrix(
+	node: MathParser.MatrixNode,
+	fontSize: number,
+	config: ResolvedConfig,
+	style: Style
+): Box
+	local cellStyle: Style = if style == "display" then "text" else style
+	local rowGap, columnGap = em(fontSize, 0.25, 2), em(fontSize, 1, 4)
+	local lineAscent = math.round(fontSize * config.ascentRatio)
+
+	local grid: { { Box } } = {}
+	local widths: { number } = {}
+	for r, row in ipairs(node.rows) do
+		grid[r] = {}
+		for c, cell in ipairs(row) do
+			grid[r][c] = layoutNode(cell, fontSize, config, cellStyle)
+			widths[c] = math.max(widths[c] or 0, grid[r][c].width)
+		end
+	end
+
+	local boxes: { Box } = {}
+	local width, height = 0, 0
+	for r, row in ipairs(grid) do
+		if r > 1 then
+			height += rowGap
+		end
+		local ascent, descent = alignBaselines(row)
+		-- A row of small letters is as tall as any other.
+		local top = height + math.max(0, lineAscent - ascent)
+		local x = 0
+		for c, box in ipairs(row) do
+			box.x = x + (if node.align == "left" then 0 else math.round((widths[c] - box.width) / 2))
+			box.y += top
+			x += widths[c] + columnGap
+			table.insert(boxes, box)
+		end
+		width = math.max(width, x - columnGap)
+		height = top + ascent + math.max(descent, fontSize - lineAscent)
+	end
+
+	local ascent = math.round(height / 2) + em(fontSize, config.mathAxisRatio)
+	local body = groupBox(width, ascent, height - ascent, boxes)
+	local left, right = string.match(node.delim or "", "^(" .. utf8.charpattern .. ")(.*)$")
+	return layoutFence({ left or "", right or "" }, { body }, fontSize, config)
+end
+
 layoutNode = function(node: AstNode, fontSize: number, config: ResolvedConfig, style: Style): Box
 	if node.kind == "Glyph" then
 		return layoutGlyph(node, fontSize, config)
@@ -1195,19 +1236,10 @@ layoutNode = function(node: AstNode, fontSize: number, config: ResolvedConfig, s
 		return layoutBigOp(node, fontSize, config, style)
 	elseif node.kind == "Style" then
 		return layoutRow({ kind = "Row", children = {} }, fontSize, config, style)
-	elseif node.kind == "Fallback" then
-		return layoutFallback(node.rawTex, node.reason, nil, fontSize, config)
+	elseif node.kind == "Matrix" then
+		return layoutMatrix(node, fontSize, config, style)
 	end
-
-	-- There are no rules for the other kinds yet. A placeholder stands in, and a custom renderer gets the source.
-	local placeholder = "[" .. node.kind .. "]"
-	return layoutFallback(
-		node.rawTex or placeholder,
-		"Layout not yet implemented: " .. node.kind,
-		placeholder,
-		fontSize,
-		config
-	)
+	return layoutFallback(node.rawTex, node.reason, fontSize, config)
 end
 
 function MathLayout.layout(ast: AstNode, options: LayoutOptions?): Box

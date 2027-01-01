@@ -14,8 +14,8 @@ Any formula whose text you do not control—including player input, external HTT
 ## Math-specific filtering caveats
 
 - **Markup can split blocked words:** Filtering only the raw LaTeX string misses split words such as `b{}a{}d`, which renders visually as `bad`. Filter both the raw TeX source and the extracted drawn text together in a single `FilterStringAsync` call.
-- **Custom `Fallback` renderers and Phase 2 placeholders:** Walking `view.box` extracts `box.payload.text` (which holds raw source for unsupported commands and placeholders such as `[Matrix]` for Phase 2 nodes). Shapes carry the character they stand for there too, such as `√` for a root sign, so the walk still finds everything a player reads. If you attach a custom `Fallback` renderer that displays inner text or labels, extract and filter that inner text as well.
-- **Known script-order limit:** Walking boxes in tree order still misses words split vertically across scripts (for example `b_a^d`). If your game exposes a public formula board, pair filtering with tighter command or length constraints as needed.
+- **Custom `Fallback` renderers:** Walking `view.box` extracts `box.payload.text`, which holds the raw source for unsupported commands. Shapes carry the character they stand for there too, such as `√` for a root sign, so the walk still finds everything a player reads. If you attach a custom `Fallback` renderer that displays inner text or labels, extract and filter that inner text as well.
+- **Known script-order limit:** Walking boxes in tree order still misses words split vertically across scripts (for example `b_a^d`) and words read down a column of a matrix. If your game exposes a public formula board, pair filtering with tighter command or length constraints as needed.
 
 ## Reference server script
 

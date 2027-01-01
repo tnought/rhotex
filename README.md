@@ -22,11 +22,11 @@ It uses ordinary Roblox UI objects (`TextLabel`, `Frame` and `Path2D`) with no `
 | Structured layout | Fractions (`\frac`, `\dfrac`, `\tfrac`, `\cfrac`), roots (`\sqrt`, `\sqrt[n]`), superscripts, subscripts, TeX spacing | Supported |
 | Brackets | `\left...\right` with `\middle`, `\big` to `\Bigg`, angle, floor and ceiling brackets | Supported |
 | Big operators | `\sum`, `\prod`, `\int`, `\iint`, `\iiint`, `\oint`, `\bigcup`, `\bigcap`, with limits | Supported |
-| Phase 2 layout | Matrices (`matrix`–`Vmatrix`) | Parsed; layout in progress |
+| Matrices | `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases`, `\binom` | Supported |
 | Extensibility | Custom box renderers via `RhoTeX.registerRenderer` (including `Fallback` measurement) | Supported |
 
-Phase 2 constructs are already parsed into AST nodes with `rawTex` preserved, show a placeholder (`[Matrix]`) until built-in layout lands, and can be rendered immediately with a custom `Fallback` handler.
-See [LaTeX support](docs/latex-support.md) for the full command list and [Architecture and contributing](docs/architecture-and-contributing.md) for the Phase 2 layout plan.
+Anything else is drawn as its source code, and a custom `Fallback` handler can draw it instead.
+See [LaTeX support](docs/latex-support.md) for the full command list and [Architecture and contributing](docs/architecture-and-contributing.md) for how RhoTeX works inside.
 
 ## Install
 
@@ -107,12 +107,12 @@ Open `rhotex-examples.rbxlx` in Studio and press Play. See [Examples](docs/examp
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Installation, containers, client vs server rendering, scaling, and baseline alignment |
 | [Examples](docs/examples.md) | Runnable `--!strict` scripts in [`examples/`](examples/), practical UI recipes, and the Studio showcase place (`examples.project.json`) |
-| [LaTeX support](docs/latex-support.md) | Every supported command, TeX spacing rules, Phase 2 placeholders, fallbacks, and broken input |
+| [LaTeX support](docs/latex-support.md) | Every supported command, TeX spacing rules, fallbacks, and broken input |
 | [Configuration](docs/configuration.md) | All 12 render options, `FontSpec` and `Font.fromId`, digit fonts, and custom text measurement |
 | [Custom renderers](docs/custom-renderers.md) | `RhoTeX.registerRenderer`, `Box` payloads, the `\coin` example, and `EditableImage` integration |
 | [Player input safety](docs/player-input-safety.md) | Roblox `TextService:FilterStringAsync()` rules, rate limiting, and a complete server script |
 | [API reference](docs/api-reference.md) | Public functions and strict Luau types across `RhoTeX`, `MathParser`, `MathLayout`, `MathRenderer`, and `MathShapes` |
-| [Architecture and contributing](docs/architecture-and-contributing.md) | Three-layer pipeline, Phase 2 extension points, Lune/Studio tests, and CI checks |
+| [Architecture and contributing](docs/architecture-and-contributing.md) | Three-layer pipeline, how each kind of node is drawn, Lune/Studio tests, and CI checks |
 
 ## Text from players
 

@@ -15,7 +15,7 @@ Numeric options that are omitted or `NaN` fall back to their defaults.
 | `fracScale` | `number?` | `0.85` | Numerator and denominator size relative to the surrounding text size. |
 | `scriptScale` | `number?` | `0.7` | Superscript and subscript size relative to the base text size. |
 | `ascentRatio` | `number?` | `0.78` | Baseline position measured from the top of a glyph box as a share of glyph height. |
-| `mathAxisRatio` | `number?` | `0.25` | Fraction bar height above the baseline as a share of the current text size. |
+| `mathAxisRatio` | `number?` | `0.25` | Fraction bar height above the baseline as a share of the current text size. Tall brackets, big operators, and matrices are centered on it too. |
 | `maxDepth` | `number?` | `16` | Maximum nesting depth across braces, fractions, scripts, roots, `\left...\right`, matrices, and `\mathrm`. Deeper groups render as `Fallback` source text and append an error to `view.errors`. |
 | `maxTokens` | `number?` | `512` | Maximum tokens read from the source (each letter, number, command, brace, operator, or symbol counts as one). Remaining input is skipped and reported in `view.errors`. |
 | `measureText` | `MeasureFn?` | Built-in cached `TextService` measurer | Custom text measurement callback `(text, font, fontSize) -> { width, height }`. |

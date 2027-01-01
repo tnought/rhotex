@@ -1,14 +1,14 @@
 # LaTeX support
 
 RhoTeX parses a clean subset of LaTeX math mode in pure Luau (`src/MathParser.luau`).
-Phase 1 constructs are laid out and drawn natively; Phase 2 constructs are already parsed into AST nodes and render placeholders until Phase 2 layout lands.
+It lays out and draws every command listed here, and shows [anything else](#unsupported-commands-and-environments) as its source code.
 
-## Supported commands (Phase 1)
+## Supported commands
 
 ### Basics, fractions, and scripts
 
 - **Letters, digits, brackets, and primes:** Type directly, for example `f'(x) = 2x + 1`. ASCII letters render in italics unless inside `\mathrm` or `\text`. A typed `-` renders as the Unicode minus sign `−` (U+2212).
-- **Fractions:** `\frac{a}{b}`, `\dfrac{a}{b}`, `\tfrac{a}{b}`, and `\cfrac{a}{b}` all produce the same fraction layout.
+- **Fractions and binomials:** `\frac{a}{b}`, `\dfrac{a}{b}`, `\tfrac{a}{b}`, and `\cfrac{a}{b}` all produce the same fraction layout. `\binom{n}{k}`, `\dbinom{n}{k}`, and `\tbinom{n}{k}` put the two parts in parentheses, with no bar between them.
 - **Roots:** `\sqrt{x}` and `\sqrt[3]{x}`. The sign grows with what is under it, and the index sits on its hook.
 - **Superscripts and subscripts:** `x^2`, `a_i`, `x_i^2`, `r^{n-1}`. For a prescript before a symbol, attach it to an empty group: `{}^{14}\mathrm{C}`.
 
@@ -58,6 +58,12 @@ Greek letters are drawn in `fonts.symbol`, whose default (Guru) has no italic, s
 - **A power of a whole sum:** braces end an operator, so the 2 in `{\sum_i x_i}^2` isn't one of its limits.
 - **Size limit:** Roblox draws text up to 100 pixels tall. So in a formula of its own, `\sum` and `\prod` stop growing at `fontSize = 53`, and integrals, `\bigcup` and `\bigcap` at `42`.
 
+### Matrices and cases
+
+- **Matrices:** `\begin{pmatrix} a & b \\ c & d \end{pmatrix}`. `&` starts the next cell and `\\` the next row. `matrix` has no brackets, `pmatrix` has `( )`, `bmatrix` `[ ]`, `Bmatrix` `{ }`, `vmatrix` `| |` and `Vmatrix` `‖ ‖`.
+- **Cases:** `\begin{cases} x & \text{if } x \ge 0 \\ -x & \text{otherwise} \end{cases}` has one brace, and its columns start at the left.
+- A length after `\\`, as in `\\[4pt]`, is read and has no effect.
+
 ## TeX spacing and syntax rules
 
 RhoTeX classifies atoms into TeX's eight spacing classes (`ord`, `op`, `bin`, `rel`, `open`, `close`, `punct`, `inner`) and inserts contextual gaps:
@@ -76,7 +82,7 @@ Standard LaTeX parsing rules that often surprise newcomers:
 
 ## Formula showcase
 
-These are the exact Phase 1 LaTeX strings behind the six formulas in `docs/example.png` (runnable in [`examples/FormulaGallery.luau`](../examples/FormulaGallery.luau)):
+These are the exact LaTeX strings behind the six formulas in `docs/example.png` (runnable in [`examples/FormulaGallery.luau`](../examples/FormulaGallery.luau)):
 
 | Formula | LaTeX source |
 | --- | --- |
@@ -96,22 +102,11 @@ Game-UI examples using upright labels (`\mathrm`), units, and `\text`:
 | Piecewise bonus condition | `B(k) = \frac{k}{k + 10}\quad \text{if } k > 0` |
 | Velocity with SI units | `v = \frac{\Delta x}{\Delta t}\;\mathrm{m/s}` |
 
-## Phase 2 constructs (parsed; layout in progress)
-
-The parser already builds typed AST nodes with `rawTex` preserved for these constructs.
-Until Phase 2 layout lands in `src/MathLayout.luau`, `MathLayout` turns them into `Fallback` boxes showing a bracketed placeholder:
-
-| Construct | Syntax | AST node | Current placeholder |
-| --- | --- | --- | --- |
-| Matrices | `\begin{matrix}` `pmatrix` `bmatrix` `Bmatrix` `vmatrix` `Vmatrix` `... \end{...}` | `Matrix` | `[Matrix]` |
-
-Because each Phase 2 node passes its full source string in `box.payload.rawTex`, you can render any of them immediately with a custom `Fallback` handler (see [Custom renderers](custom-renderers.md)).
-
 ## Unsupported commands and environments
 
-- **Unknown commands:** Rendered as a monospace `Fallback` box containing the command and any immediately following `{...}` brace groups as typed (for example `\binom{n}{k}`).
+- **Unknown commands:** Rendered as a monospace `Fallback` box containing the command and any immediately following `{...}` brace groups as typed (for example `\hat{x}`).
 - **Unknown environments:** Skipped through the matching `\end{name}` (handling same-name nesting) and emitted as a `Fallback` box with `reason = "Unsupported environment: <name>"`.
-- Neither Phase 2 placeholders nor unsupported commands add entries to `view.errors`.
+- Unsupported commands and environments add no entries to `view.errors`.
 
 ## Broken input and `view.errors`
 

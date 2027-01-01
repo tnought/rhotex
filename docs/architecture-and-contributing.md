@@ -16,31 +16,30 @@ TeX string
 
 - **`src/MathParser.luau` (Layer 1):** Tokenizer and recursive-descent parser. Produces `AstNode` values and collects non-fatal errors with byte positions. Uses only standard Luau and `utf8` so it runs identically in Studio, Lune, and standalone Luau.
 - **`src/MathLayout.luau` (Layer 2):** Converts AST nodes into pixel-space `Box` trees using TeX atom spacing classes, fraction/script scaling rules, and cached `TextService:GetTextBoundsAsync()` measurements (or an injected `measureText` mock in tests).
-- **`src/MathRenderer.luau` (Layer 3):** Maps each `Box` kind through a handler registry (`Text`, `Rule`, `Group`, `Fallback`) to Roblox `GuiObject` instances and stamps `Position` and `Size` from layout coordinates.
+- **`src/MathShapes.luau` (part of Layer 2):** Outlines of root signs, tall brackets, and the ring of `\oint`, as `Path2D` points in pixels. Pure geometry.
+- **`src/MathRenderer.luau` (Layer 3):** Maps each `Box` kind through a handler registry (`Text`, `Rule`, `Group`, `Path`, `Fallback`) to Roblox `GuiObject` instances and stamps `Position` and `Size` from layout coordinates.
 - **`src/init.luau` (Public facade):** Exposes `RhoTeX.render`, `RhoTeX.registerRenderer`, and the public type re-exports.
 
 ### Why standard UI objects first (Option A)
 
-Phase 1 and Phase 2 target standard Roblox UI (`TextLabel`, `Frame`, and for Phase 2 `Path2D` or 9-sliced `ImageLabel`) rather than `EditableImage` or an external LuaTeX renderer:
+RhoTeX uses standard Roblox UI (`TextLabel`, `Frame`, and `Path2D`) rather than `EditableImage` or an external LuaTeX renderer:
 
 - Keeps formulas crisp across DPIs without `EditableImage` memory budgets or toggling **Enable Mesh / Image APIs**.
 - Keeps player-input compliance on standard `TextService:FilterStringAsync()` rules rather than triggering unmoderated 2D drawing content restrictions.
 - Preserves the `Fallback` + `registerRenderer` seam so optional `EditableImage` or pre-rendered asset renderers (Option B) can plug in without altering callers.
 
-## Phase 2 (`Slice 2`) architecture and extension points
+## How each kind of node is drawn
 
-Phase 2 implements native layout and drawing for four AST node kinds.
-`Sqrt`, `Delim`, and `BigOp` are drawn, with outlines from `src/MathShapes.luau` where no font has the sign, while `Matrix` still routes to a placeholder at the end of `layoutNode` in `src/MathLayout.luau`:
+`layoutNode` in `src/MathLayout.luau` has one rule for each kind of node:
 
-1. **`Sqrt` (`\sqrt{x}`, `\sqrt[n]{x}`):** Radical vinculum and surd shape.
-2. **`Delim` (`\left...\right`):** Stretchy brackets, parentheses, braces, bars, angle/floor/ceiling delimiters.
-3. **`BigOp` (`\sum`, `\prod`, `\int`, `\iint`, `\iiint`, `\oint`, `\bigcup`, `\bigcap`):** Scaled operator with attached `lower`/`upper` limits.
-4. **`Matrix` (`matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`):** Grid cell alignment with optional outer delimiters.
+- **Roots:** an outline from `MathShapes.root`, and a rule as the bar.
+- **Brackets:** the font's own bracket if what it holds is no taller than a line of text. Above that, rules for the straight ones and an outline from `MathShapes.bracket` for the others. `⟨ ⟩ ⌊ ⌋ ⌈ ⌉` are always shapes, because Roblox finds no font for them.
+- **Big operators:** Guru's sign at a larger size. `\oint` gets a ring from `MathShapes.ring`, and `\bigcup` and `\bigcap` are large `∪` and `∩`.
+- **Matrices:** a grid whose rows share a baseline, in the same brackets.
+- **Signs that neither default font has** (`⋯`, `⋮`, `⋱`, `⊆`, `⊇`, `≪` and `≫`) are put together from ones they do have.
 
-Key hooks already reserved in the codebase:
-
-- **Dispatch point:** The bottom of `layoutNode` in `src/MathLayout.luau` currently turns `Matrix` into a `Fallback` box. Phase 2 layout rules slot directly into `layoutNode` ahead of that fallback branch.
-- **Reserved `BoxKind` variant:** `MathLayout.BoxKind` also has `"SliceGlyph"`, so a render handler for 9-sliced images can be added to `MathRenderer` without breaking downstream type annotations.
+To add a kind of node, give it a type and a parsing rule in `MathParser`, a rule in `layoutNode`, and a formula in the list `everything` in `tests/MathLayout.spec.luau`, which checks it at seven text sizes from 1 to 100.
+`MathLayout.BoxKind` still reserves `"SliceGlyph"` for 9-sliced images, which would need uploaded assets.
 
 ## Toolchain and local testing
 
@@ -97,4 +96,4 @@ Every push to `main` and pull request runs `.github/workflows/ci.yml`:
 - Keep `--!strict` at the top of every `.luau` file and ensure both Luau type solvers pass with zero diagnostics.
 - Keep `src/MathParser.luau` free of Roblox `Instance` and `game` globals.
 - Keep all code clean-room under MIT (do not copy GPL LuaTeX or TeX Live source).
-- Update `docs/latex-support.md`, `docs/api-reference.md`, and the status table in `README.md` whenever a Phase 2 construct or public type changes.
+- Update `docs/latex-support.md`, `docs/api-reference.md`, and the status table in `README.md` whenever a construct or a public type changes.

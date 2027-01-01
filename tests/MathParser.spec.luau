@@ -45,7 +45,13 @@ local function show(node: MathParser.AstNode): string
 		end
 		return "[" .. table.concat(parts, " ") .. "]"
 	elseif node.kind == "Frac" then
-		return "(" .. show(node.num) .. ")/(" .. show(node.den) .. ")"
+		return "("
+			.. show(node.num)
+			.. ")"
+			.. (if node.bar == false then "|" else "/")
+			.. "("
+			.. show(node.den)
+			.. ")"
 	elseif node.kind == "Script" then
 		return show(node.base) .. scripts(node.sup, node.sub)
 	elseif node.kind == "BigOp" then
@@ -53,6 +59,16 @@ local function show(node: MathParser.AstNode): string
 		return node.symbol .. limits .. scripts(node.upper, node.lower)
 	elseif node.kind == "Style" then
 		return node.style
+	elseif node.kind == "Matrix" then
+		local rows: { string } = {}
+		for _, row in ipairs(node.rows) do
+			local cells: { string } = {}
+			for _, cell in ipairs(row) do
+				table.insert(cells, show(cell))
+			end
+			table.insert(rows, table.concat(cells, " & "))
+		end
+		return (node.delim or "") .. (node.align or "") .. "⟪" .. table.concat(rows, " ; ") .. "⟫"
 	elseif node.kind == "Delim" then
 		local parts = { "⟦" .. node.left, show(node.body) }
 		for _, part in ipairs(node.rest or {}) do
@@ -284,12 +300,16 @@ runTest("commands: spaces, fractions, big operators, matrices and brackets", fun
 	for _, name in { "frac", "dfrac", "tfrac", "cfrac" } do
 		checkTree("\\" .. name .. "{1}{2}", "(1)/(2)", 0)
 	end
+	for _, name in { "binom", "dbinom", "tbinom" } do
+		checkTree("\\" .. name .. "{n}{k}", "[⟦( (/n/)|(/k/) )⟧]", 0)
+	end
+	checkTree("\\binom nk + \\binom12", "[[⟦( (/n/)|(/k/) )⟧] + [⟦( (1)|(2) )⟧]]", 0)
 	local operators = "sum ∑ prod ∏ int ∫ iint ∬ iiint ∭ oint ∮ bigcup ⋃ bigcap ⋂"
 	for name, symbol in string.gmatch(operators, "(%S+) (%S+)") do
 		assertEq((MathParser.parse("\\" .. name).ast :: MathParser.BigOpNode).symbol, symbol, name)
 	end
 	local delims: { [string]: string } =
-		{ pmatrix = "()", bmatrix = "[]", Bmatrix = "{}", vmatrix = "||", Vmatrix = "‖‖" }
+		{ pmatrix = "()", bmatrix = "[]", Bmatrix = "{}", vmatrix = "||", Vmatrix = "‖‖", cases = "{" }
 	for name, delim in delims do
 		local res = MathParser.parse("\\begin{" .. name .. "}1\\end{" .. name .. "}")
 		assertEq((res.ast :: MathParser.MatrixNode).delim, delim, name)
@@ -435,6 +455,21 @@ runTest("valid: braces end an operator, so a script after them is not one of its
 	checkTree("{\\bigl(} {\\left(x\\right)}", "[[open(*1.2] [⟦( /x/ )⟧]]", 0)
 end)
 
+runTest("valid: cells of a matrix and of cases", function()
+	checkTree("\\begin{pmatrix} 1 & 2 \\\\ 3 \\end{pmatrix}", "()⟪1 & 2 ; 3⟫", 0)
+	checkTree("\\begin{matrix} a & \\\\ & b \\end{matrix}", "⟪/a/ & [] ; [] & /b/⟫", 0)
+	checkTree("\\begin{cases} 1 & x > 0 \\\\ 0 \\end{cases}", "{left⟪1 & [/x/ > 0] ; 0⟫", 0)
+	checkTree("\\begin{pmatrix}\\end{pmatrix}", "()⟪⟫", 0)
+end)
+
+runTest("valid: the length after \\\\ is read and has no effect", function()
+	for _, length in { "[4pt]", "[0.5em]", "[-2pt]", "[ 1.5 ex ]" } do
+		checkTree("\\begin{matrix} a \\\\" .. length .. " b \\end{matrix}", "⟪/a/ ; /b/⟫", 0)
+	end
+	checkTree("\\begin{matrix} a \\\\ [b] \\end{matrix}", "⟪/a/ ; [[ /b/ ]]⟫", 0)
+	checkTree("\\begin{matrix} a \\\\[b] \\end{matrix}", "⟪/a/ ; [[ /b/ ]]⟫", 0)
+end)
+
 runTest("malformed: trailing backslash", function()
 	assertTrue(#MathParser.parse("x + \\").errors >= 1, "expected trailing backslash error")
 end)
@@ -528,9 +563,9 @@ runTest("malformed: unclosed \\text and \\begin name groups", function()
 end)
 
 runTest("malformed: unclosed unsupported environment", function()
-	local res = MathParser.parse("\\begin{cases} 1 & 2")
+	local res = MathParser.parse("\\begin{aligned} 1 & 2")
 	assertTrue(#res.errors >= 1, "expected missing \\end error")
-	assertEq((res.ast :: MathParser.FallbackNode).rawTex, "\\begin{cases} 1 & 2", "keeps what was written")
+	assertEq((res.ast :: MathParser.FallbackNode).rawTex, "\\begin{aligned} 1 & 2", "keeps what was written")
 end)
 
 runTest("fallback: unsupported command emits Fallback node for Option B", function()
@@ -552,7 +587,7 @@ end)
 
 runTest("fallback: unsupported command and nested environment inside matrix cells", function()
 	local tex =
-		"\\begin{pmatrix} x^2 & \\customop + 1 \\\\ \\frac{1}{2} & \\begin{cases} 1 & x > 0 \\\\ 0 & x \\le 0 \\end{cases} \\end{pmatrix}"
+		"\\begin{pmatrix} x^2 & \\customop + 1 \\\\ \\frac{1}{2} & \\begin{aligned} 1 & x > 0 \\\\ 0 & x \\le 0 \\end{aligned} \\end{pmatrix}"
 	local res = MathParser.parse(tex)
 	assertEq(#res.errors, 0, "error count")
 	local mat = res.ast :: MathParser.MatrixNode
@@ -567,14 +602,14 @@ runTest("fallback: unsupported command and nested environment inside matrix cell
 	assertEq(mat.rows[2][1].kind, "Frac", "cell (2,1) Frac")
 	local cell22 = mat.rows[2][2] :: MathParser.FallbackNode
 	assertEq(cell22.kind, "Fallback", "cell (2,2) Fallback env")
-	assertTrue(string.find(cell22.rawTex, "\\begin{cases}", 1, true) ~= nil, "cases begin preserved")
-	assertTrue(string.find(cell22.rawTex, "\\end{cases}", 1, true) ~= nil, "cases end preserved")
+	assertTrue(string.find(cell22.rawTex, "\\begin{aligned}", 1, true) ~= nil, "aligned begin preserved")
+	assertTrue(string.find(cell22.rawTex, "\\end{aligned}", 1, true) ~= nil, "aligned end preserved")
 	assertTrue(string.find(cell22.rawTex, "\\\\", 1, true) ~= nil, "inner rowsep preserved")
 	assertTrue(string.find(cell22.rawTex, "&", 1, true) ~= nil, "inner colsep preserved")
 end)
 
 runTest("fallback: rawTex is an exact copy of the source", function()
-	local env = "\\begin{cases} 1 & x \\le y \\\\ 0 & \\text{else} \\end{cases}"
+	local env = "\\begin{aligned} 1 & x \\le y \\\\ 0 & \\text{else} \\end{aligned}"
 	local res = MathParser.parse("f = " .. env .. " + 1")
 	assertEq(#res.errors, 0, "error count")
 	local children = (res.ast :: MathParser.RowNode).children
@@ -583,22 +618,22 @@ runTest("fallback: rawTex is an exact copy of the source", function()
 end)
 
 runTest("fallback: nested environments with the same name stay whole", function()
-	local env = "\\begin{cases} \\begin{cases} a \\end{cases} & b \\end{cases}"
+	local env = "\\begin{aligned} \\begin{aligned} a \\end{aligned} & b \\end{aligned}"
 	local res = MathParser.parse(env)
 	assertEq(#res.errors, 0, "error count")
 	assertEq((res.ast :: MathParser.FallbackNode).rawTex, env, "rawTex")
 end)
 
 runTest("fallback: unsupported commands keep their brace arguments", function()
-	local res = MathParser.parse("\\overline{A B} + \\binom{n}{k}")
+	local res = MathParser.parse("\\overline{A B} + \\overset{n}{k}")
 	assertEq(#res.errors, 0, "error count")
 	local children = (res.ast :: MathParser.RowNode).children
-	assertEq(#children, 3, "overline, +, binom")
+	assertEq(#children, 3, "overline, +, overset")
 	assertEq((children[1] :: MathParser.FallbackNode).rawTex, "\\overline{A B}", "one argument")
-	assertEq((children[3] :: MathParser.FallbackNode).rawTex, "\\binom{n}{k}", "two arguments")
+	assertEq((children[3] :: MathParser.FallbackNode).rawTex, "\\overset{n}{k}", "two arguments")
 end)
 
-runTest("fallback: constructs without a layout yet keep their source", function()
+runTest("valid: roots, brackets, operators and matrices keep their source", function()
 	local constructs: { [string]: string } = {
 		["\\sqrt{x + 1}"] = "Sqrt",
 		["\\sqrt[3] x"] = "Sqrt",
@@ -655,7 +690,8 @@ runTest("safety: an argument without braces can be too deep as well", function()
 end)
 
 runTest("safety: the default limits stop endless input", function()
-	local pieces = { "{", "x^{", "\\frac{", "\\left(", "\\sqrt", "\\mathrm", "\\begin{pmatrix}", "x" }
+	local pieces =
+		{ "{", "x^{", "\\frac{", "\\left(", "\\sqrt", "\\mathrm", "\\begin{pmatrix}", "x", "\\binom{" }
 	for _, piece in { "\\left(\\middle|", "\\middle|", "\\left", "\\sum_{", "\\limits", "\\textstyle{" } do
 		table.insert(pieces, piece)
 	end

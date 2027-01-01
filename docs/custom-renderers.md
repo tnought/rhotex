@@ -10,7 +10,7 @@ RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure: MeasureF
 
 ### Rules and lifecycle
 
-- **Built-in box kinds:** `"Text"`, `"Rule"`, `"Path"`, `"Group"`, and `"Fallback"` (placeholders and unsupported TeX).
+- **Built-in box kinds:** `"Text"`, `"Rule"`, `"Path"`, `"Group"`, and `"Fallback"` (unsupported TeX).
   - `"Rule"` is every straight line: fraction bars, the bar of a root, the line under `⊆` and `⊇`, and brackets made of straight lines (tall `[ ]`, `| |` and `‖ ‖`, and `⌊ ⌋ ⌈ ⌉` at any size).
   - `"Path"` is every other shape: root signs, the other tall brackets, the tall slash, `⟨ ⟩` at any size, and the ring of `\oint`.
 - **Reserved kind:** `MathLayout.BoxKind` also has `"SliceGlyph"`. Layout doesn't emit it, and there is no built-in handler for it.
@@ -34,12 +34,13 @@ Every `Box` has `kind`, `x`, `y`, `width`, `ascent`, `descent`, `payload`, and o
 | --- | --- | --- |
 | `"Text"` | `text: string`, `style: GlyphStyle`, `font: FontSpec`, `fontSize: number` | `nil` |
 | `"Rule"` | `thickness: number` | `nil` |
-| `"Group"` | `ruleY: number` on fraction groups; `text: string` on brackets made of straight lines (the character they stand for); empty table `{}` otherwise | `{ Box }` |
+| `"Group"` | `ruleY: number` on fractions with a bar; `text: string` on brackets made of straight lines (the character they stand for); empty table `{}` otherwise | `{ Box }` |
 | `"Fallback"` | `text: string`, `rawTex: string`, `reason: string`, `font: FontSpec`, `fontSize: number` | `nil` |
 | `"Path"` | `points: { MathShapes.Point }` (pixels inside the box), `thickness: number`, `text: string` (the character the shape stands for, such as `√`, or `""` for the ring of `\oint`, whose integral sign is a `"Text"` box) | `nil` |
 | `"SliceGlyph"` (reserved) | Not emitted by layout | — |
 
-For matrices, the one Phase 2 construct that isn't drawn yet, `box.payload.text` is currently the bracketed placeholder (for example `"[Matrix]"`), while `box.payload.rawTex` holds the full original TeX slice (for example `"\begin{matrix} a & b \end{matrix}"`) and `box.payload.reason` is `"Layout not yet implemented: <NodeKind>"`.
+Roots, `\left...\right`, big operators and matrices used to arrive here as `Fallback` boxes.
+RhoTeX draws them itself now, so a custom `Fallback` handler only receives commands and environments that aren't supported, and groups nested too deeply.
 
 To resolve `box.payload.font` into a Roblox `Font` matching what `MathLayout` measured, call `MathLayout.resolveFontFace(box.payload.font)` from `ReplicatedStorage.RhoTeX.MathLayout`.
 

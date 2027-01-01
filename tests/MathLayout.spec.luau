@@ -229,6 +229,10 @@ checkGaps("\\sum-x", { 3, 0 })
 checkGaps("a=\\int(b)", { 5, 5, 0, 0, 0 })
 checkGaps("{\\sum}x", { 0 })
 
+checkGaps("2\\begin{pmatrix}1\\end{pmatrix}x", { 3, 3 })
+checkGaps("2\\begin{matrix}1\\end{matrix}x", { 0, 0 })
+checkGaps("2\\binom nk x", { 0, 0 })
+
 checkGaps("a\\,+b", { 0, 5, 5 })
 checkGaps("\\quad-x", { 0, 0 })
 checkGaps("x+\\quad =", { 0, 0, 5 })
@@ -784,33 +788,6 @@ for _, tex in { "x^2_3", "x^{\\frac{a}{b}}_{\\frac{c}{d}}" } do
 	end)
 end
 
-local placeholders: { [string]: string } = {
-	["\\begin{pmatrix}1&2\\end{pmatrix}"] = "[Matrix]",
-}
-for tex, placeholder in placeholders do
-	runTest("fallback: " .. placeholder .. " is drawn, a custom renderer gets the source", function()
-		local asked: string? = nil
-		local box = layout(tex, {
-			measureFallback = function(rawTex: string)
-				asked = rawTex
-				return nil
-			end,
-		})
-		assertEq(box.kind, "Fallback", "kind")
-		assertEq(box.payload.text, placeholder, "text to draw")
-		assertEq(box.width, layout("\\text{" .. placeholder .. "}").width, "width of that text")
-		assertEq(box.payload.rawTex, tex, "rawTex")
-		assertEq(asked, tex, "source to measure")
-	end)
-end
-
-runTest("fallback: a tree made by hand needs no source", function()
-	local matrix: MathParser.AstNode = { kind = "Matrix", rows = {} }
-	local box = MathLayout.layout(matrix, { measureText = fakeMeasure })
-	assertEq(box.payload.text, "[Matrix]", "text to draw")
-	assertEq(box.payload.rawTex, "[Matrix]", "rawTex")
-end)
-
 runTest("fallback: unsupported commands sit on the row baseline", function()
 	local row = layout("\\frac12\\foo{z}")
 	local fallback = childrenOf(row)[2]
@@ -1230,6 +1207,161 @@ runTest("style: a style command draws nothing and ends with its group", function
 	assertEq(areStacked(childrenOf(layout("{\\textstyle x}\\sum_i"))[2]), true, "not after the group")
 end)
 
+-- The grid of a matrix, without its brackets, and how many columns it has.
+local function gridOf(tex: string, size: number?): Box
+	for _, part in ipairs(childrenOf(layout(tex, { fontSize = size or 24 }))) do
+		if part.kind == "Group" and part.payload.text == nil and #childrenOf(part) > 1 then
+			return part
+		end
+	end
+	error("no grid in " .. tex, 2)
+end
+
+runTest("matrix: columns are centred, rows share a baseline, and nothing overlaps", function()
+	for _, size in { 10, 24, 60 } do
+		local tex =
+			"\\begin{pmatrix} 1 & -0.5 & x \\\\ \\frac{a}{b} & 2 & y^2 \\\\ 100 & 3 & z \\end{pmatrix}"
+		local grid = gridOf(tex, size)
+		local cells = childrenOf(grid)
+		assertEq(#cells, 9, "cells")
+		local columnGap, rowGap = size, math.round(size / 4)
+		for column = 1, 3 do
+			local left, right = math.huge, 0
+			for row = 0, 2 do
+				local cell = cells[row * 3 + column]
+				left = math.min(left, cell.x)
+				right = math.max(right, cell.x + cell.width)
+			end
+			for row = 0, 2 do
+				local cell = cells[row * 3 + column]
+				assertTrue(
+					math.abs(cell.x + cell.width / 2 - (left + right) / 2) <= 1,
+					"centre of column " .. column
+				)
+				if column < 3 then
+					assertTrue(cells[row * 3 + column + 1].x >= right + columnGap - 1, "room between columns")
+				end
+			end
+		end
+		local bottom = -rowGap
+		for row = 0, 2 do
+			local baseline = cells[row * 3 + 1].y + cells[row * 3 + 1].ascent
+			local top, lowest = math.huge, 0
+			for column = 1, 3 do
+				local cell = cells[row * 3 + column]
+				assertEq(cell.y + cell.ascent, baseline, "baseline of row " .. row)
+				top, lowest = math.min(top, cell.y), math.max(lowest, cell.y + height(cell))
+			end
+			assertEq(top, bottom + rowGap, "room above row " .. row)
+			bottom = lowest
+		end
+		assertEq(bottom, height(grid), "height")
+	end
+end)
+
+runTest("matrix: every row is at least a line tall, also an empty one", function()
+	local three = gridOf("\\begin{matrix} a \\\\ {} \\\\ b \\end{matrix}", 40)
+	assertEq(height(three), 3 * 40 + 2 * 10, "three lines and two gaps")
+	local function flat(text: string, _font: MathLayout.FontSpec, size: number): MathLayout.TextMetrics
+		return { width = #text * size, height = 10 }
+	end
+	local low = layout("\\begin{matrix} a \\\\ b \\end{matrix}", { fontSize = 40, measureText = flat })
+	assertEq(height(low), 2 * 40 + 10, "letters that are measured as low")
+end)
+
+runTest("matrix: centred on the axis, between brackets that nearly reach its ends", function()
+	for _, size in { 12, 24, 50 } do
+		local box = layout("\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}", { fontSize = size })
+		local parts = childrenOf(box)
+		assertEq(#parts, 3, "bracket, grid, bracket")
+		assertEq(height(parts[1]), height(parts[3]), "both brackets")
+		for i, part in ipairs(parts) do
+			local middle = box.ascent - part.y - height(part) / 2
+			assertTrue(math.abs(middle - math.round(size / 4)) <= 0.5, "centre of part " .. i)
+		end
+		assertTrue(
+			math.abs(height(parts[2]) - height(parts[1]) - 0.2 * size) <= 1.5,
+			"a fifth of an em shorter"
+		)
+	end
+end)
+
+runTest("matrix: cases has one brace and columns that start at the same place", function()
+	local tex = "\\begin{cases} 2x & \\text{if VIP} \\\\ x & \\text{otherwise} \\end{cases}"
+	local parts = childrenOf(layout(tex))
+	assertEq(#parts, 2, "a brace and the grid")
+	assertEq(childrenOf(parts[1])[1].payload.text, "{", "brace")
+	local cells = childrenOf(parts[2])
+	assertEq(cells[1].x, 0, "first column")
+	assertEq(cells[3].x, 0, "first column, second row")
+	assertEq(cells[2].x, cells[4].x, "second column")
+end)
+
+runTest("matrix: short rows, one cell and none at all", function()
+	local cells = childrenOf(gridOf("\\begin{matrix} a & b \\\\ c \\end{matrix}"))
+	assertEq(#cells, 3, "a cell that isn't there takes no room")
+	assertEq(cells[3].x, 0, "under the first")
+	assertEq(layout("\\begin{pmatrix}x\\end{pmatrix}").width, layout("\\left(x\\right)").width, "one cell")
+	assertTrue(layout("\\begin{pmatrix}\\end{pmatrix}").width > 0, "only brackets")
+	assertEq(layout("\\begin{matrix}\\end{matrix}").width, 0, "nothing")
+end)
+
+runTest("matrix: cells are in text style", function()
+	local cells = childrenOf(gridOf("\\begin{matrix} \\sum_i & a \\end{matrix}", 40))
+	assertEq(areStacked(cells[1]), false, "limits beside")
+end)
+
+runTest("binom: two parts in brackets, as large as those of a fraction and without a line", function()
+	local binom = childrenOf(childrenOf(layout("\\binom{n}{k}", { fontSize = 40 }))[1])
+	assertEq(#binom, 3, "bracket, parts, bracket")
+	local parts = childrenOf(binom[2])
+	assertEq(#parts, 2, "no line")
+	assertEq(binom[2].width, math.max(parts[1].width, parts[2].width), "no margins for a line either")
+	assertEq(
+		parts[1].payload.fontSize,
+		childrenOf(layout("\\frac{n}{k}", { fontSize = 40 }))[1].payload.fontSize,
+		"size"
+	)
+	assertTrue(parts[1].y + height(parts[1]) < parts[2].y, "one above the other")
+	visit(binom[2], function(part)
+		assertTrue(part.kind ~= "Rule", "no rule")
+	end)
+end)
+
+-- One formula for each rule, for what has to hold in all of them.
+local everything = {
+	"x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}",
+	"\\left\\lfloor 80 \\times \\frac{100}{100 + 40} \\right\\rfloor = 57",
+	"\\sum_{k=0}^{24} 50 \\times 1.15^{k} \\approx 10{,}640",
+	"1 - \\left(1 - \\frac{1}{200}\\right)^{300} \\approx 78\\%",
+	"\\int_0^1 x^2 \\, dx = \\oint\\limits_C \\sqrt[3]{2}",
+	"\\begin{pmatrix} 0.87 & -0.50 \\\\ 0.50 & 0.87 \\end{pmatrix}",
+	"\\text{coins} = \\begin{cases} 2x & \\text{if VIP} \\\\ x & \\text{otherwise} \\end{cases}",
+	"\\binom{n}{k} \\Bigl| \\lim_{x \\to 0} \\{ \\cdots \\ddots \\subseteq \\foo{a}",
+	"x^{\\left\\langle \\frac{a}{b} \\middle/ \\bigcup_i c \\right\\}}_{\\begin{vmatrix} 1 \\\\ 2 \\end{vmatrix}}",
+}
+runTest("every rule: whole pixels, sizes that are not negative, and lines that can be drawn", function()
+	local function zero()
+		return { width = 0, height = 0 }
+	end
+	for _, tex in everything do
+		for _, size in { 1, 2, 7, 14, 24, 47, 100 } do
+			for _, measure in { fakeMeasure, zero } do
+				visit(layout(tex, { fontSize = size, measureText = measure }), function(box)
+					for _, field in { "x", "y", "width", "ascent", "descent" } do
+						local value = (box :: any)[field]
+						assertEq(value, math.round(value), `{field} of a {box.kind} in {tex} at {size}`)
+					end
+					assertTrue(box.width >= 0 and height(box) >= 0, `size of a {box.kind} in {tex} at {size}`)
+					if box.kind == "Path" or box.kind == "Rule" then
+						assertTrue(box.width > 0 and height(box) > 0, `{box.kind} in {tex} at {size}`)
+					end
+				end)
+			end
+		end
+	end
+end)
+
 local function checkGroup(box: Box)
 	if box.kind ~= "Group" then
 		return
@@ -1260,6 +1392,7 @@ for _, tex in
 		"1 - \\left(1 - \\frac{1}{200}\\right)^{300}",
 		"\\left\\lfloor 80 \\middle\\| \\frac{1}{2} \\right\\rceil \\Bigl\\{ x \\Bigr>",
 		"\\lim_{x \\to 0} \\frac{\\sin x}{x} = \\max_{k \\in S}^2 x_k",
+		"\\begin{bmatrix} 1 & \\frac{a}{b} \\\\ x^2 \\end{bmatrix} = \\binom{n}{k}",
 	}
 do
 	runTest("groups: children fit without overlap in " .. tex, function()

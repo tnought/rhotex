@@ -11,7 +11,8 @@ export type Limits = "auto" | "always" | "never"
 export type RowNode = { kind: "Row", children: { AstNode } }
 -- `limits` is for function names, and "never" if it's left out.
 export type GlyphNode = { kind: "Glyph", text: string, style: GlyphStyle, limits: Limits? }
-export type FracNode = { kind: "Frac", num: AstNode, den: AstNode }
+-- `bar` is false in \binom, whose two parts have no line between them.
+export type FracNode = { kind: "Frac", num: AstNode, den: AstNode, bar: boolean? }
 export type SqrtNode = { kind: "Sqrt", index: AstNode?, body: AstNode, rawTex: string? }
 export type ScriptNode = { kind: "Script", base: AstNode, sup: AstNode?, sub: AstNode? }
 -- `rest` has one entry for each \middle: the bracket, and what follows it up to the next one.
@@ -38,7 +39,15 @@ export type BigOpNode = {
 }
 -- \displaystyle or \textstyle. It counts for what follows it in its row and draws nothing.
 export type StyleNode = { kind: "Style", style: "display" | "text" }
-export type MatrixNode = { kind: "Matrix", rows: { { AstNode } }, delim: string?, rawTex: string? }
+-- `delim` is the bracket on the left and the one on the right, or only the left one in cases. Columns are centred
+-- unless `align` says otherwise.
+export type MatrixNode = {
+	kind: "Matrix",
+	rows: { { AstNode } },
+	delim: string?,
+	align: "left"?,
+	rawTex: string?,
+}
 export type FallbackNode = { kind: "Fallback", rawTex: string, reason: string }
 
 export type AstNode =
@@ -271,6 +280,7 @@ local MATRIX_DELIMS: { [string]: string } = {
 	Bmatrix = "{}",
 	vmatrix = "||",
 	Vmatrix = "‖‖",
+	cases = "{",
 }
 
 -- In the default font a space is a fifth of an em, so \quad (one em) is five of them.
@@ -361,8 +371,10 @@ local function tokenize(src: string, maxTokens: number, errors: { string }): { T
 				table.insert(errors, string.format("Trailing backslash at position %d", startPos))
 				i += 1
 			elseif nextCh == "\\" then
-				push("rowsep", "\\\\", startPos, startPos + 1)
-				i += 2
+				-- \\[4pt] asks for more room below the row. Rows are evenly spaced here, so only \\ counts.
+				local spacing = string.match(src, "^%[%s*%-?[%d%.]+%s*%a%a%s*%]", i + 2) or ""
+				push("rowsep", "\\\\", startPos, startPos + 1 + #spacing)
+				i += 2 + #spacing
 			elseif string.match(nextCh, "^[A-Za-z]$") ~= nil then
 				local name = string.match(src, "^([A-Za-z]+)", i + 1) :: string
 				push("command", name, startPos, startPos + #name)
@@ -608,6 +620,7 @@ local function parseMatrix(state: ParserState, envName: string, startPos: number
 		kind = "Matrix",
 		rows = rows,
 		delim = if delimSpec ~= "" then delimSpec else nil,
+		align = if envName == "cases" then "left" else nil,
 		rawTex = sourceFrom(state, startPos),
 	}
 end
@@ -705,6 +718,14 @@ parseAtom = function(state: ParserState): AstNode
 			local den = parseArg(state)
 			state.depth -= 1
 			return { kind = "Frac", num = num, den = den }
+		elseif name == "binom" or name == "dbinom" or name == "tbinom" then
+			state.depth += 1
+			local top = parseArg(state)
+			local bottom = parseArg(state)
+			state.depth -= 1
+			local body: FracNode = { kind = "Frac", num = top, den = bottom, bar = false }
+			-- In a row of its own, because it's spaced like a letter and not like other brackets.
+			return { kind = "Row", children = { { kind = "Delim", left = "(", right = ")", body = body } } }
 		elseif name == "sqrt" then
 			state.depth += 1
 			local rootIndex: AstNode? = nil
@@ -822,7 +843,7 @@ parseAtom = function(state: ParserState): AstNode
 		elseif ESCAPED_LITERALS[name] ~= nil then
 			return { kind = "Glyph", text = ESCAPED_LITERALS[name], style = "normal" }
 		else
-			-- Keep the brace arguments with the command, so a custom Fallback renderer gets all of \binom{n}{k}.
+			-- Keep the brace arguments with the command, so a custom Fallback renderer gets all of \overset{a}{b}.
 			while peek(state).kind == "lbrace" do
 				readPlainGroup(state, false)
 			end
