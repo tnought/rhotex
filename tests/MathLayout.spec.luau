@@ -587,92 +587,181 @@ runTest("fonts: each kind of text can have a font of its own", function()
 	assertEq(fontOf("\\text{μ}", nil).family, guru, "and in a word")
 end)
 
--- Where signs of all the fonts should be: the left, right, top and bottom of LaTeX's ink and the width with its room, at
--- letters as large as ours and as shares of the text size. And where the ink is in a label of size 1. Both were read
--- from the fonts.
-type SignFact = { latex: { number }, width: number, text: string, ink: { number } }
-local signFacts: { [string]: SignFact } = {
-	["+"] = {
-		latex = { 0.048, 0.625, 0.538, -0.037 },
-		width = 0.673,
-		text = "+",
-		ink = { 0.032, 0.408, 0.357, 0.733 },
+local function faceOf(label: Box): string
+	local font = MathLayout.resolveFontFace(label.payload.font)
+	return `{font.Family} {font.Weight.Name} {font.Style.Name}`
+end
+
+-- The font of each sign. Then the left, right, top and bottom of its ink in LaTeX at letters as large as ours, and its
+-- width with the room around it, as shares of the text size. Greek capitals are as wide as their own font has them. The
+-- last four numbers are the sides of the ink in a label of size 1. All of it was read from the fonts, not from MathSigns.
+type SignFacts = { face: string, signs: { [string]: { number } } }
+local signFacts: { SignFacts } = {
+	{
+		face = "rbxassetid://12187374765 Regular Normal", -- Playfair Display
+		signs = {
+			["+"] = { 0.048, 0.625, 0.538, -0.037, 0.673, 0.032, 0.408, 0.357, 0.733 },
+			["−"] = { 0.073, 0.601, 0.267, 0.233, 0.673, 0.055, 0.431, 0.534, 0.557 },
+			["="] = { 0.048, 0.625, 0.351, 0.149, 0.673, 0.055, 0.431, 0.482, 0.609 },
+			["<"] = { 0.072, 0.601, 0.501, -0.001, 0.673, 0.023, 0.401, 0.375, 0.716 },
+			[">"] = { 0.072, 0.601, 0.501, -0.001, 0.673, 0.056, 0.433, 0.375, 0.716 },
+			["÷"] = { 0.048, 0.624, 0.498, 0.002, 0.673, 0.055, 0.431, 0.396, 0.695 },
+			["·"] = { 0.068, 0.172, 0.305, 0.198, 0.241, 0.051, 0.147, 0.563, 0.659 },
+			["•"] = { 0.048, 0.384, 0.418, 0.081, 0.433, 0.059, 0.272, 0.503, 0.716 },
+			["≤"] = { 0.072, 0.601, 0.584, -0.086, 0.673, 0.032, 0.418, 0.375, 0.812 },
+			["≥"] = { 0.072, 0.601, 0.584, -0.086, 0.673, 0.047, 0.433, 0.375, 0.812 },
+			["≠"] = { 0.047, 0.626, 0.51, -0.01, 0.673, 0.053, 0.428, 0.377, 0.714 },
+		},
 	},
-	["="] = {
-		latex = { 0.048, 0.625, 0.351, 0.149 },
-		width = 0.673,
-		text = "=",
-		ink = { 0.055, 0.431, 0.482, 0.609 },
+	{
+		face = "rbxasset://fonts/families/SourceSansPro.json Light Normal",
+		signs = {
+			["×"] = { 0.127, 0.545, 0.459, 0.041, 0.673, 0.041, 0.34, 0.365, 0.675 },
+			["∘"] = { 0.048, 0.384, 0.418, 0.081, 0.433, 0.033, 0.215, 0.239, 0.427 },
+			["∖"] = { 0.048, 0.384, 0.683, -0.183, 0.433, 0.004, 0.278, 0.218, 0.91 },
+			["∼"] = { 0.048, 0.625, 0.351, 0.149, 0.673, 0.032, 0.348, 0.469, 0.571 },
+			["∣"] = { 0.103, 0.138, 0.683, -0.182, 0.241, 0.076, 0.104, 0.186, 0.982 },
+			["…"] = { 0.068, 0.946, 0.106, 0, 1.014, 0.083, 0.687, 0.72, 0.792 },
+			["⋯"] = { 0.068, 0.946, 0.305, 0.198, 1.014, 0.083, 0.687, 0.72, 0.792 },
+		},
 	},
-	["×"] = {
-		latex = { 0.127, 0.545, 0.459, 0.041 },
-		width = 0.673,
-		text = "×",
-		ink = { 0.041, 0.34, 0.365, 0.675 },
+	{
+		face = "rbxassetid://12187371324 SemiBold Normal", -- Quicksand
+		signs = {
+			["∗"] = { 0.055, 0.376, 0.436, 0.064, 0.433, 0.026, 0.252, 0.238, 0.49 },
+		},
 	},
-	["∗"] = {
-		latex = { 0.055, 0.376, 0.436, 0.064 },
-		width = 0.433,
-		text = "*",
-		ink = { 0.026, 0.252, 0.238, 0.49 },
+	{
+		face = "rbxassetid://12187365364 ExtraLight Normal", -- Inter
+		signs = {
+			["≈"] = { 0.048, 0.625, 0.452, 0.081, 0.673, 0.074, 0.458, 0.435, 0.696 },
+		},
 	},
-	["∂"] = {
-		latex = { 0.036, 0.49, 0.619, -0.019 },
-		width = 0.508,
-		text = "∂",
-		ink = { 0.018, 0.395, 0.252, 0.792 },
+	{
+		face = "rbxassetid://12188570269 Light Normal", -- M PLUS Rounded 1c
+		signs = {
+			["≡"] = { 0.048, 0.625, 0.435, 0.065, 0.673, 0.063, 0.444, 0.399, 0.659 },
+			["≃"] = { 0.048, 0.625, 0.435, 0.065, 0.673, 0.065, 0.446, 0.418, 0.618 },
+			["≅"] = { 0.048, 0.625, 0.543, 0.053, 0.673, 0.063, 0.444, 0.354, 0.669 },
+			["∝"] = { 0.048, 0.625, 0.416, 0.024, 0.673, 0.029, 0.453, 0.411, 0.687 },
+			["∥"] = { 0.114, 0.318, 0.683, -0.183, 0.433, 0.086, 0.255, 0.178, 0.872 },
+			["⊥"] = { 0.048, 0.626, 0.612, 0.034, 0.673, 0.053, 0.544, 0.232, 0.724 },
+			["∀"] = { 0, 0.481, 0.601, -0.019, 0.481, 0.024, 0.422, 0.232, 0.724 },
+			["∃"] = { 0.048, 0.433, 0.601, 0, 0.481, 0.053, 0.331, 0.232, 0.724 },
+			["∈"] = { 0.073, 0.505, 0.501, -0.001, 0.577, 0.029, 0.363, 0.385, 0.712 },
+			["∉"] = { 0.052, 0.525, 0.595, -0.057, 0.577, 0.029, 0.363, 0.305, 0.766 },
+			["∋"] = { 0.072, 0.504, 0.501, -0.001, 0.577, 0.049, 0.383, 0.385, 0.712 },
+			["⊂"] = { 0.073, 0.601, 0.501, -0.001, 0.673, 0.029, 0.417, 0.385, 0.712 },
+			["⊃"] = { 0.072, 0.6, 0.501, -0.001, 0.673, 0.049, 0.437, 0.385, 0.712 },
+			["⊆"] = { 0.073, 0.601, 0.584, -0.086, 0.673, 0.063, 0.451, 0.302, 0.753 },
+			["⊇"] = { 0.072, 0.6, 0.584, -0.086, 0.673, 0.063, 0.451, 0.302, 0.753 },
+			["∪"] = { 0.048, 0.529, 0.551, 0.015, 0.577, 0.053, 0.38, 0.347, 0.737 },
+			["∩"] = { 0.048, 0.529, 0.551, 0.015, 0.577, 0.053, 0.38, 0.333, 0.724 },
+			["∅"] = { 0.034, 0.398, 0.668, -0.068, 0.433, 0.016, 0.405, 0.223, 0.733 },
+			["¬"] = { 0.048, 0.529, 0.342, 0.111, 0.577, 0.042, 0.375, 0.439, 0.618 },
+		},
 	},
-	["∞"] = {
-		latex = { 0.048, 0.817, 0.383, -0.01 },
-		width = 0.865,
-		text = "∞",
-		ink = { 0.068, 0.678, 0.394, 0.692 },
+	{
+		face = "rbxassetid://12187368093 Regular Normal", -- Noto Serif TC
+		signs = {
+			["∴"] = { 0.02, 0.556, 0.441, -0.037, 0.577, 0.118, 0.578, 0.328, 0.763 },
+			["∵"] = { 0.02, 0.556, 0.441, -0.037, 0.577, 0.118, 0.578, 0.326, 0.762 },
+			["→"] = { 0.048, 0.817, 0.476, 0.024, 0.865, 0.028, 0.672, 0.37, 0.704 },
+			["←"] = { 0.048, 0.817, 0.476, 0.024, 0.865, 0.024, 0.668, 0.37, 0.704 },
+			["↔"] = { 0.048, 0.817, 0.476, 0.024, 0.865, 0.025, 0.671, 0.37, 0.704 },
+			["↑"] = { 0.015, 0.418, 0.639, -0.133, 0.433, 0.181, 0.515, 0.213, 0.857 },
+			["↓"] = { 0.015, 0.418, 0.634, -0.139, 0.433, 0.181, 0.515, 0.216, 0.86 },
+			["⇒"] = { 0.048, 0.817, 0.488, 0.013, 0.865, 0.028, 0.681, 0.322, 0.768 },
+			["⇐"] = { 0.048, 0.817, 0.488, 0.013, 0.865, 0.015, 0.668, 0.322, 0.768 },
+			["⇔"] = { 0.029, 0.836, 0.489, 0.012, 0.865, 0.015, 0.681, 0.322, 0.768 },
+			["∇"] = { 0.04, 0.68, 0.591, -0.029, 0.721, 0.126, 0.569, 0.28, 0.804 },
+			["ℏ"] = { 0.042, 0.48, 0.601, -0.01, 0.467, 0.18, 0.533, 0.234, 0.812 },
+			["∠"] = { 0.048, 0.577, 0.6, 0, 0.625, 0.062, 0.626, 0.3, 0.785 },
+			["△"] = { 0.051, 0.717, 0.621, 0, 0.769, 0.021, 0.675, 0.226, 0.793 },
+			["Γ"] = { 0.022, 0.444, 0.591, 0, 0.481, 0.036, 0.399, 0.294, 0.801 },
+			["Θ"] = { 0.048, 0.582, 0.605, -0.013, 0.63, 0.038, 0.496, 0.282, 0.812 },
+			["Λ"] = { 0.028, 0.598, 0.597, 0, 0.626, 0.003, 0.492, 0.289, 0.801 },
+			["Ξ"] = { 0.036, 0.483, 0.591, 0, 0.52, 0.03, 0.413, 0.294, 0.801 },
+			["Π"] = { 0.022, 0.621, 0.591, 0, 0.643, 0.036, 0.55, 0.294, 0.801 },
+			["Σ"] = { 0.047, 0.479, 0.591, 0, 0.527, 0.017, 0.388, 0.294, 0.801 },
+			["Φ"] = { 0.048, 0.604, 0.602, -0.008, 0.653, 0.029, 0.506, 0.285, 0.808 },
+			["Ψ"] = { 0.048, 0.707, 0.591, 0, 0.755, 0.003, 0.569, 0.294, 0.801 },
+		},
 	},
-	["∈"] = {
-		latex = { 0.073, 0.505, 0.501, -0.001 },
-		width = 0.577,
-		text = "∈",
-		ink = { 0.029, 0.363, 0.385, 0.712 },
+	{
+		face = "rbxassetid://12187364147 Light Normal", -- IBM Plex Sans JP
+		signs = {
+			["∧"] = { 0.048, 0.529, 0.551, 0.015, 0.577, 0.124, 0.543, 0.224, 0.687 },
+			["∨"] = { 0.048, 0.529, 0.551, 0.015, 0.577, 0.124, 0.543, 0.221, 0.683 },
+		},
 	},
-	["→"] = {
-		latex = { 0.048, 0.817, 0.476, 0.024 },
-		width = 0.865,
-		text = "→",
-		ink = { 0.028, 0.672, 0.37, 0.704 },
+	{
+		face = "rbxasset://fonts/families/Merriweather.json Light Italic",
+		signs = {
+			["∞"] = { 0.048, 0.817, 0.383, -0.01, 0.865, 0.068, 0.678, 0.394, 0.692 },
+		},
 	},
-	["∧"] = {
-		latex = { 0.048, 0.529, 0.552, 0.015 },
-		width = 0.577,
-		text = "∧",
-		ink = { 0.124, 0.543, 0.224, 0.687 },
+	{
+		face = "rbxasset://fonts/families/SourceSansPro.json Regular Italic",
+		signs = {
+			["∂"] = { 0.036, 0.49, 0.619, -0.019, 0.508, 0.018, 0.395, 0.252, 0.792 },
+			["ℓ"] = { 0.006, 0.344, 0.61, -0.017, 0.361, 0.006, 0.347, 0.21, 0.792 },
+		},
+	},
+	{
+		face = "rbxasset://fonts/families/Merriweather.json Light Normal",
+		signs = {
+			["Δ"] = { 0.04, 0.613, 0.589, 0, 0.653, 0.057, 0.63, 0.194, 0.783 },
+			["Ω"] = { 0.038, 0.69, 0.598, 0, 0.729, 0.05, 0.702, 0.185, 0.783 },
+		},
 	},
 }
-for sign, fact in signFacts do
-	runTest("signs: " .. sign .. " is as large as LaTeX's and in the same place", function()
-		for size = 4, 100 do
-			local box = layout(sign, { fontSize = size })
-			local label = childrenOf(box)[1]
-			assertEq(box.kind, "Group", "kind")
-			assertEq(box.payload.text, sign, "the sign it stands for")
-			assertEq(label.payload.text, fact.text, "text")
-			assertTrue(math.abs(box.width - fact.width * size) <= 1, "width at " .. size)
-			local drawn, ink = label.payload.fontSize, fact.ink
-			local sides: { number } = {
-				label.x + ink[1] * drawn,
-				label.x + ink[2] * drawn,
-				box.ascent - label.y - ink[3] * drawn,
-				box.ascent - label.y - ink[4] * drawn,
-			}
-			for i, side in sides do
-				local off = math.abs(side - fact.latex[i] * size)
-				assertTrue(
-					off <= 1 + 0.03 * size,
-					string.format("side %d at %d is off by %.1f", i, size, off)
-				)
+local drawnAs: { [string]: string } = {
+	["∘"] = "°",
+	["∖"] = "\\",
+	["∼"] = "~",
+	["∣"] = "|",
+	["∥"] = "‖",
+	["⋯"] = "…",
+	["∗"] = "*",
+}
+local isChecked: { [string]: boolean } = {}
+for _, facts in signFacts do
+	for sign, fact in facts.signs do
+		isChecked[sign] = true
+		runTest("signs: " .. sign .. " is as large as LaTeX's and in the same place", function()
+			local left, right, top, bottom, width, inkLeft, inkRight, inkTop, inkBottom = table.unpack(fact)
+			local diagonal = math.sqrt((right - left) ^ 2 + (top - bottom) ^ 2)
+			local inkDiagonal = math.sqrt((inkRight - inkLeft) ^ 2 + (inkBottom - inkTop) ^ 2)
+			for size = 4, 100 do
+				local box = layout(sign, { fontSize = size })
+				local label = childrenOf(box)[1]
+				assertEq(box.kind, "Group", "kind")
+				assertEq(box.payload.text, sign, "the sign it stands for")
+				assertEq(label.payload.text, drawnAs[sign] or sign, "text")
+				assertEq(faceOf(label), facts.face, "face")
+				local drawn = label.payload.fontSize
+				local function checkNear(actual: number, expected: number, what: string)
+					local off = actual - expected
+					assertTrue(math.abs(off) <= 1, string.format("%s at %d is off by %.2f", what, size, off))
+				end
+				checkNear(box.width, width * size, "width")
+				checkNear(inkDiagonal * drawn, diagonal * size, "size")
+				checkNear(label.x + (inkLeft + inkRight) / 2 * drawn, box.width / 2, "middle of its room")
+				local middle = box.ascent - label.y - (inkTop + inkBottom) / 2 * drawn
+				checkNear(middle, (top + bottom) / 2 * size, "height of its middle")
 			end
-		end
-	end)
+		end)
+	end
 end
+
+runTest("signs: none is missing from the facts", function()
+	for sign in MathSigns.signs do
+		local isMadeOfOthers = string.find("± ∓ ≪ ≫", sign, 1, true) ~= nil
+		assertTrue(isMadeOfOthers or isChecked[sign] or sign == "*", sign .. " has no row in signFacts")
+	end
+	assertEq(MathSigns.signs["*"], MathSigns.signs["∗"], "a typed star is the same as \\ast")
+end)
 
 runTest("signs: a line with one is no taller than without it", function()
 	for sign in MathSigns.signs do
@@ -899,6 +988,22 @@ runTest("prime: as large as the text, and a line with one is no taller", functio
 		assertEq(primed.descent, plain.descent, "descent at " .. size)
 		local label = findPrime(primed)
 		assertTrue(label ~= nil and math.abs(label.payload.fontSize - size) <= 1, "text size at " .. size)
+	end
+end)
+
+runTest("prime: its ink is where LaTeX has it, above the line and beside the letter", function()
+	local inkLeft, inkRight, inkTop, inkBottom = 0.099, 0.202, 0.127, 0.407 -- in a label of size 1, from the font
+	local left, right, top, bottom = 0.018, 0.159, 0.697, 0.382 -- LaTeX's, from the end of the x and from the line
+	for size = 12, 100 do -- below that, scripts don't get smaller with the text
+		local box = layout("x'", { fontSize = size })
+		local letter, prime = childrenOf(box)[1], childrenOf(box)[2]
+		local label = childrenOf(prime)[1]
+		assertEq(faceOf(label), faceOf(letter), "leans like the letter")
+		local drawn = label.payload.fontSize
+		local across = prime.x + label.x + (inkLeft + inkRight) / 2 * drawn - letter.width
+		local up = box.ascent - prime.y - label.y - (inkTop + inkBottom) / 2 * drawn
+		assertTrue(math.abs(across - (left + right) / 2 * size) <= 1.5 + 0.03 * size, "across at " .. size)
+		assertTrue(math.abs(up - (top + bottom) / 2 * size) <= 1.5 + 0.01 * size, "up at " .. size)
 	end
 end)
 
@@ -1218,6 +1323,18 @@ runTest("root: the sign has LaTeX's proportions, with a heavier stroke going dow
 	end
 end)
 
+runTest("root: there is less room under the bar in a line of text than in a formula of its own", function()
+	local gaps: { [string]: number } = { ["\\sqrt{x}"] = 6, ["\\textstyle\\sqrt{x}"] = 3 }
+	for tex, gap in gaps do
+		local root = layout(tex, { fontSize = 100 })
+		if tex ~= "\\sqrt{x}" then
+			root = childrenOf(root)[1]
+		end
+		local bar, content = childrenOf(root)[2], childrenOf(root)[3]
+		assertEq(content.y - bar.y - height(bar), gap, tex)
+	end
+end)
+
 runTest("root: an index ends just before the long stroke, however tall the root is", function()
 	for _, tex in { "\\sqrt[3]{x}", "\\sqrt[n+100]{x}", "\\sqrt[n]{\\frac{1}{1 + \\frac{1}{x}}}" } do
 		for _, size in { 14, 24, 40, 100 } do
@@ -1398,22 +1515,51 @@ runTest("bracket: boxes measured as nothing still have lines of some size", func
 	end
 end)
 
--- The character that draws each operator, and the left, right, top and bottom of its ink in a label of size 1. Then how
--- tall LaTeX's is, in a formula of its own and elsewhere, as shares of the text size. All read from the fonts.
--- LaTeX also leaves a little room at both sides of an operator, which doesn't grow with it.
+-- The font and the character that draw each operator, and the left, right, top and bottom of its ink in a label of size
+-- 1. Then how tall LaTeX's is, in a formula of its own and elsewhere, as shares of the text size. All read from the
+-- fonts. LaTeX also leaves a little room at both sides of an operator, which doesn't grow with it.
 local OPERATOR_ROOM = 0.048
-type OperatorFact = { text: string, ink: { number }, big: number, small: number }
-local integral: OperatorFact =
-	{ text = "∫", ink = { -0.018, 0.295, 0.156, 0.909 }, big = 1.923, small = 0.961 }
+type OperatorFact = { face: string, text: string, ink: { number }, big: number, small: number }
+local integral: OperatorFact = {
+	face = "rbxasset://fonts/families/SourceSansPro.json Light Italic",
+	text = "∫",
+	ink = { -0.018, 0.295, 0.156, 0.909 },
+	big = 1.923,
+	small = 0.961,
+}
 local operatorFacts: { [string]: OperatorFact } = {
-	["∑"] = { text = "∑", ink = { 0.008, 0.423, 0.156, 0.64 }, big = 1.212, small = 0.865 },
-	["∏"] = { text = "∏", ink = { 0.028, 0.545, 0.281, 0.947 }, big = 1.212, small = 0.865 },
+	["∑"] = {
+		face = "rbxassetid://12187374273 Regular Normal", -- Italianno
+		text = "∑",
+		ink = { 0.008, 0.423, 0.156, 0.64 },
+		big = 1.212,
+		small = 0.865,
+	},
+	["∏"] = {
+		face = "rbxassetid://12187374765 Medium Normal", -- Playfair Display
+		text = "∏",
+		ink = { 0.028, 0.545, 0.281, 0.947 },
+		big = 1.212,
+		small = 0.865,
+	},
 	["∫"] = integral,
 	["∬"] = integral,
 	["∭"] = integral,
 	["∮"] = integral,
-	["⋃"] = { text = "⋃", ink = { 0.056, 0.484, 0.232, 0.879 }, big = 1.212, small = 0.865 },
-	["⋂"] = { text = "⋂", ink = { 0.053, 0.48, 0.226, 0.872 }, big = 1.212, small = 0.865 },
+	["⋃"] = {
+		face = "rbxassetid://12188570269 Light Normal", -- M PLUS Rounded 1c
+		text = "⋃",
+		ink = { 0.056, 0.484, 0.232, 0.879 },
+		big = 1.212,
+		small = 0.865,
+	},
+	["⋂"] = {
+		face = "rbxassetid://12188570269 Light Normal",
+		text = "⋂",
+		ink = { 0.053, 0.48, 0.226, 0.872 },
+		big = 1.212,
+		small = 0.865,
+	},
 }
 for symbol, fact in operatorFacts do
 	runTest("operator: the ink of " .. symbol .. " has LaTeX's size and room, centred on the axis", function()
@@ -1431,6 +1577,7 @@ for symbol, fact in operatorFacts do
 					end
 				end
 				assertTrue(#drawnWith > 0, name .. " is drawn with " .. fact.text)
+				assertEq(faceOf(drawnWith[1]), fact.face, name .. " face")
 				local first, last = drawnWith[1], drawnWith[#drawnWith]
 				local drawn, ink = first.payload.fontSize, fact.ink
 				assertEq(box.payload.text, symbol, name .. " stands for")
@@ -1497,6 +1644,7 @@ runTest("operator: the ring of a contour integral is in the middle of the integr
 		local ring = childrenOf(box)[2]
 		local drawn = ring.payload.fontSize
 		assertEq(ring.payload.text, "○", "ring")
+		assertEq(faceOf(ring), "rbxasset://fonts/families/Guru.json Regular Normal", "face")
 		assertTrue(math.abs(ring.x + (left + right) / 2 * drawn - box.width / 2) <= 1, "centre across")
 		assertTrue(math.abs(ring.y + (top + bottom) / 2 * drawn - height(box) / 2) <= 1, "centre down")
 		assertTrue(math.abs((right - left) * drawn - 0.467 * size) <= 0.5, "diameter")

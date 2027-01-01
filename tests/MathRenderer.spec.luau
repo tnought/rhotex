@@ -239,10 +239,32 @@ runTest("every object matches its box in a mixed formula", function()
 	checkTree(view.box, view.root)
 end)
 
+-- How wide Roblox draws a Path2D of some Thickness on a screen, in pixels. Measured in Studio.
+local drawnWidths: { [number]: number } = {
+	[1] = 0.98,
+	[1.5] = 1.29,
+	[2] = 1.5,
+	[2.5] = 1.72,
+	[3] = 1.98,
+	[3.5] = 2.2,
+	[3.75] = 2.33,
+	[4] = 3.7,
+	[4.5] = 4.15,
+	[5] = 4.5,
+	[6] = 5.26,
+	[7] = 5.97,
+	[7.75] = 6.6,
+	[8] = 7.84,
+	[9] = 8.7,
+	[10] = 9.57,
+}
+
 runTest("a drawn line is as thick as asked, or as close as Roblox gets", function()
 	local thicknessFor = MathRenderer.thicknessFor
 	assertEq(thicknessFor(0), 0, "nothing")
-	assertTrue(math.abs(thicknessFor(1.98) - 3) < 0.001, "two pixels need three")
+	for thickness, width in drawnWidths do
+		assertTrue(math.abs(thicknessFor(width) - thickness) < 0.001, `{width} pixels need {thickness}`)
+	end
 	assertEq(thicknessFor(2.6), 3.75, "just above the first gap's lower edge")
 	assertEq(thicknessFor(3.4), 4, "just below its upper edge")
 	assertEq(thicknessFor(7), 7.75, "second gap, low")

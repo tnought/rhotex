@@ -48,6 +48,7 @@ To add a symbol:
 1. Give `MathParser` its command in `GREEK_AND_SYMBOLS`.
 2. Add a row to `MathSigns` with the font that draws it most like LaTeX. The row says how large the label is, where the middle of the ink is in it, and how much room the sign takes. Its group says whether the sign is level with fraction bars, stands on the line, or is as heavy as a letter.
 3. Add the sign to the list of the font that draws it inside a word, in `MathLayout`: `SYMBOLS` for Guru, or `SERIF_SIGNS` for Merriweather.
+4. Add a row to `signFacts` in `tests/MathLayout.spec.luau`, with the sides of its ink in LaTeX and in the font. The spec checks the other row with it, and fails for a sign that has none.
 
 Look into the font file first to see that the sign is there: the specs only know the lists, and Roblox draws a missing sign in another font without a warning.
 Take the numbers of a row from the file too, and then look at the sign in Studio at several sizes.
