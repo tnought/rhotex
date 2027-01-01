@@ -20,10 +20,14 @@ export type Mark = {
 	y: number, -- … and this far above the middle of the line, or above the line itself if the sign stands on it
 }
 
+-- "level" signs are level with fraction bars. "standing" ones stand on the line, and so do "letter" ones, which are as
+-- heavy as letters. The others are made of lines as thin as fraction bars, and get thicker with them.
+export type Kind = "level" | "standing" | "letter"
+
 export type Sign = {
 	marks: { Mark },
 	width: number, -- with the room that LaTeX leaves around it
-	onLine: boolean, -- stands on the line like a letter. The others are level with fraction bars
+	kind: Kind,
 }
 
 -- Sums, integrals and so on. `width` and `height` are those of the ink.
@@ -65,17 +69,17 @@ local DRAWN_AS: { [string]: string } = {
 local signs: { [string]: Sign } = {}
 
 -- Each row has the size, the middle of the ink from the left and from the top, the width, and how far up the ink goes.
-local function add(face: Face, onLine: boolean, rows: { [string]: { number } })
+local function add(face: Face, kind: Kind, rows: { [string]: { number } })
 	for sign, row in rows do
 		local size, inkX, inkY, width, y = table.unpack(row)
 		local text = DRAWN_AS[sign] or sign
 		local mark = { face = face, text = text, size = size, inkX = inkX, inkY = inkY, x = 0, y = y or 0 }
-		signs[sign] = { marks = { mark }, width = width, onLine = onLine }
+		signs[sign] = { marks = { mark }, width = width, kind = kind }
 	end
 end
 
 -- The signs of arithmetic, as thin as LaTeX's.
-add({ family = PLAYFAIR }, false, {
+add({ family = PLAYFAIR }, "level", {
 	["+"] = { 1.53, 0.22, 0.545, 0.67 },
 	["−"] = { 1.41, 0.243, 0.545, 0.67 },
 	["="] = { 1.54, 0.243, 0.545, 0.67 },
@@ -88,7 +92,7 @@ add({ family = PLAYFAIR }, false, {
 	["≥"] = { 1.46, 0.24, 0.593, 0.67 },
 	["≠"] = { 1.54, 0.24, 0.545, 0.67 },
 })
-add({ family = SOURCE_SANS, weight = "Light" }, false, {
+add({ family = SOURCE_SANS, weight = "Light" }, "level", {
 	["×"] = { 1.37, 0.191, 0.52, 0.67 },
 	["∘"] = { 1.82, 0.124, 0.333, 0.43 },
 	["∖"] = { 1.25, 0.141, 0.564, 0.43 },
@@ -96,23 +100,23 @@ add({ family = SOURCE_SANS, weight = "Light" }, false, {
 	["∣"] = { 1.09, 0.09, 0.584, 0.24 },
 	["⋯"] = { 1.45, 0.385, 0.756, 1.01 },
 })
-add({ family = SOURCE_SANS, weight = "Light" }, true, {
+add({ family = SOURCE_SANS, weight = "Light" }, "standing", {
 	["…"] = { 1.45, 0.385, 0.756, 1.01, 0.053 },
 })
-add({ family = QUICKSAND, weight = "SemiBold" }, false, {
+add({ family = QUICKSAND, weight = "SemiBold" }, "level", {
 	["∗"] = { 1.45, 0.139, 0.364, 0.43 },
 })
 signs["*"] = signs["∗"]
-add({ family = INTER, weight = "ExtraLight" }, false, {
+add({ family = INTER, weight = "ExtraLight" }, "level", {
 	["≈"] = { 1.48, 0.266, 0.565, 0.67, 0.016 },
 })
 
 -- Relations, sets and logic, with round ends. Only these two need a sharp tip.
-add({ family = IBM_PLEX, weight = "Light" }, false, {
+add({ family = IBM_PLEX, weight = "Light" }, "level", {
 	["∧"] = { 1.16, 0.333, 0.455, 0.58, 0.033 },
 	["∨"] = { 1.16, 0.333, 0.452, 0.58, 0.033 },
 })
-add({ family = M_PLUS, weight = "Light" }, false, {
+add({ family = M_PLUS, weight = "Light" }, "level", {
 	["≡"] = { 1.49, 0.253, 0.529, 0.67 },
 	["≃"] = { 1.59, 0.256, 0.518, 0.67 },
 	["≅"] = { 1.53, 0.253, 0.511, 0.67, 0.048 },
@@ -130,14 +134,14 @@ add({ family = M_PLUS, weight = "Light" }, false, {
 	["∩"] = { 1.41, 0.216, 0.529, 0.58, 0.033 },
 	["¬"] = { 1.41, 0.209, 0.529, 0.58, -0.024 },
 })
-add({ family = M_PLUS, weight = "Light" }, true, {
+add({ family = M_PLUS, weight = "Light" }, "standing", {
 	["∀"] = { 1.24, 0.223, 0.478, 0.48, 0.291 },
 	["∃"] = { 1.26, 0.192, 0.478, 0.48, 0.3 },
 	["∅"] = { 1.28, 0.211, 0.478, 0.43, 0.3 },
 })
 
 -- Arrows with curved heads, and capitals with serifs that are as heavy as the letters.
-add({ family = NOTO_SERIF }, false, {
+add({ family = NOTO_SERIF }, "level", {
 	["∴"] = { 1.14, 0.348, 0.546, 0.58, -0.048 },
 	["∵"] = { 1.14, 0.348, 0.544, 0.58, -0.048 },
 	["→"] = { 1.23, 0.35, 0.537, 0.87 },
@@ -149,11 +153,13 @@ add({ family = NOTO_SERIF }, false, {
 	["⇐"] = { 1.14, 0.341, 0.545, 0.87 },
 	["⇔"] = { 1.17, 0.348, 0.545, 0.87 },
 })
-add({ family = NOTO_SERIF }, true, {
-	["∇"] = { 1.3, 0.347, 0.542, 0.72, 0.281 },
-	["ℏ"] = { 1.11, 0.356, 0.523, 0.47, 0.296 },
+add({ family = NOTO_SERIF }, "standing", {
 	["∠"] = { 1.08, 0.344, 0.542, 0.62, 0.3 },
 	["△"] = { 1.05, 0.348, 0.509, 0.77, 0.31 },
+})
+add({ family = NOTO_SERIF }, "letter", {
+	["∇"] = { 1.3, 0.347, 0.542, 0.72, 0.281 },
+	["ℏ"] = { 1.11, 0.356, 0.523, 0.47, 0.296 },
 	["Γ"] = { 1.17, 0.217, 0.547, 0.48, 0.296 },
 	["Θ"] = { 1.17, 0.267, 0.547, 0.63, 0.296 },
 	["Λ"] = { 1.17, 0.247, 0.545, 0.63, 0.296 },
@@ -165,15 +171,15 @@ add({ family = NOTO_SERIF }, true, {
 })
 
 -- Signs that look like letters.
-add({ family = SOURCE_SANS, style = "Italic" }, true, {
+add({ family = SOURCE_SANS, style = "Italic" }, "letter", {
 	["∂"] = { 1.19, 0.206, 0.522, 0.51, 0.3 },
 	["ℓ"] = { 1.06, 0.176, 0.501, 0.36, 0.296 },
 })
-add({ family = MERRIWEATHER, weight = "Light" }, true, {
+add({ family = MERRIWEATHER, weight = "Light" }, "letter", {
 	["Δ"] = { 1, 0.344, 0.488, 0.65, 0.296 },
 	["Ω"] = { 1, 0.376, 0.484, 0.73, 0.296 },
 })
-add({ family = MERRIWEATHER, weight = "Light", style = "Italic" }, true, {
+add({ family = MERRIWEATHER, weight = "Light", style = "Italic" }, "letter", {
 	["∞"] = { 1.27, 0.373, 0.543, 0.87, 0.187 },
 })
 
@@ -186,13 +192,13 @@ end
 -- In LaTeX the plus stands on the minus. Fonts leave a gap between them.
 local plus, minus = signs["+"].marks[1], table.clone(signs["−"].marks[1])
 minus.size = plus.size -- where the two are equally wide
-signs["±"] = { marks = { at(plus, 0, 0.071), at(minus, 0, -0.199) }, width = 0.67, onLine = false }
-signs["∓"] = { marks = { at(plus, 0, -0.071), at(minus, 0, 0.199) }, width = 0.67, onLine = false }
+signs["±"] = { marks = { at(plus, 0, 0.071), at(minus, 0, -0.199) }, width = 0.67, kind = "level" }
+signs["∓"] = { marks = { at(plus, 0, -0.071), at(minus, 0, 0.199) }, width = 0.67, kind = "level" }
 
 -- Twice the single sign, so that they have the same angle and line.
 local less, greater = signs["<"].marks[1], signs[">"].marks[1]
-signs["≪"] = { marks = { at(less, -0.13, 0), at(less, 0.13, 0) }, width = 0.87, onLine = false }
-signs["≫"] = { marks = { at(greater, -0.13, 0), at(greater, 0.13, 0) }, width = 0.87, onLine = false }
+signs["≪"] = { marks = { at(less, -0.13, 0), at(less, 0.13, 0) }, width = 0.87, kind = "level" }
+signs["≫"] = { marks = { at(greater, -0.13, 0), at(greater, 0.13, 0) }, width = 0.87, kind = "level" }
 
 local function tall(
 	face: Face,

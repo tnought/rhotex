@@ -142,6 +142,27 @@ runTest("a Text handler gets at most 100 too, and what it returns is enlarged", 
 	end
 end)
 
+runTest("a sign with thicker lines gets an outline in its own color, and only then", function()
+	local function outlineOf(tex: string, size: number, lineThickness: number?): (UIStroke?, number)
+		local own: RhoTeX.RenderOptions =
+			{ measureText = fakeMeasure, color = color, fontSize = size, lineThickness = lineThickness }
+		local root = RhoTeX.render(Instance.new("Frame"), tex, own).root
+		local label = if root:IsA("TextLabel")
+			then root
+			else root:FindFirstChildWhichIsA("TextLabel", true) :: TextLabel
+		local scale = root:FindFirstChildWhichIsA("UIScale", true)
+		return label:FindFirstChildOfClass("UIStroke"), if scale then scale.Scale else 1
+	end
+	assertEq(outlineOf("=", 50), nil, "none by default")
+	assertEq(outlineOf("x", 50, 0.0546), nil, "none around a letter")
+	for _, size in ipairs({ 50, 80 }) do
+		local outline, scale = outlineOf("\\sim", size, 0.0546)
+		local stroke = outline :: UIStroke
+		assertEq(stroke.Color, color, "color")
+		assertTrue(math.abs(stroke.Thickness * scale - size / 100) < 0.001, "thickness at " .. size)
+	end
+end)
+
 -- The line is a frame of its own, because it can be thicker than its box on screen.
 local function checkRule(frame: GuiObject)
 	assertEq(frame.ClassName, "Frame", "rule class")
@@ -263,6 +284,8 @@ runTest("a formula on a board gets thicker lines, unless the caller chose them",
 	do
 		local view = RhoTeX.render(case[1], "\\frac{a}{b}", case[2])
 		assertEq(childrenOf(view.box)[2].payload.thickness, case[3], `bar in a {case[1].ClassName}`)
+		local sign = childrenOf(RhoTeX.render(case[1], "=", case[2]).box)[1]
+		assertEq(sign.payload.stroke ~= nil, case[3] > 2, `thicker sign in a {case[1].ClassName}`)
 	end
 	local black = Color3.new(0, 0, 0)
 	assertEq(RhoTeX.render(surface, "x").box.payload.fontSize, 24, "no options at all")

@@ -603,8 +603,15 @@ end
 local function layoutSign(text: string, sign: MathSigns.Sign, fontSize: number, config: ResolvedConfig): Box
 	local width = em(fontSize, sign.width, 1)
 	local ascent = math.round(fontSize * config.ascentRatio)
-	local y = if sign.onLine then ascent else ascent - fontSize * config.mathAxisRatio
+	local y = if sign.kind == "level" then ascent - fontSize * config.mathAxisRatio else ascent
 	local labels = layoutMarks(sign.marks, "normal", fontSize, width / 2, y, config)
+	-- Thicker bars need thicker signs beside them. Playfair's are equally thin in every weight, so an outline does it.
+	local missing = fontSize * (config.lineThickness - DEFAULT_LINE_THICKNESS)
+	if sign.kind ~= "letter" and missing > 0 then
+		for _, label in ipairs(labels) do
+			label.payload.stroke = missing / 2 -- on both sides of a line
+		end
+	end
 	local box = groupBox(width, ascent, math.max(0, fontSize - ascent), labels)
 	box.payload.text = text
 	return box

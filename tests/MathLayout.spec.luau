@@ -1133,6 +1133,33 @@ runTest("lineThickness: one share for bars and roots, and at least a pixel", fun
 	end
 end)
 
+runTest("lineThickness: signs made of thin lines get thicker with the bars, and letters don't", function()
+	local function checkStroke(tex: string, options: LayoutOptions, expected: number?)
+		local box = layout(tex, options)
+		for _, label in ipairs(box.children or ({ box } :: { Box })) do
+			local stroke: number? = label.payload.stroke
+			if stroke == nil or expected == nil then
+				assertEq(stroke, expected, tex)
+			else
+				assertTrue(math.abs(stroke - expected) < 0.001, string.format("%s: %f", tex, stroke))
+			end
+		end
+	end
+	local thick: LayoutOptions = { fontSize = 50, lineThickness = 0.0546 }
+	for _, tex in
+		{ "+", "-", "=", "\\pm", "\\ll", "\\in", "\\Rightarrow", "\\forall", "\\angle", "\\ldots", "\\cdots" }
+	do
+		checkStroke(tex, thick, 0.5) -- on both sides of a line
+		checkStroke(tex, { fontSize = 50 }, nil)
+		checkStroke(tex, { fontSize = 50, lineThickness = 0.01 }, nil)
+	end
+	for _, tex in { "x", "2", "(", "\\sigma", "\\Sigma", "\\partial", "\\infty", "\\nabla", "\\sum" } do
+		checkStroke(tex, thick, nil)
+	end
+	thick.fonts = { normal = { family = mono } }
+	checkStroke("=", thick, nil) -- as heavy as the caller's font is
+end)
+
 runTest("root: an index sits left of the content and moves the root if it needs room", function()
 	local plain = layout("\\sqrt{x}", { fontSize = 40 })
 	local cube = layout("\\sqrt[3]{x}", { fontSize = 40 })

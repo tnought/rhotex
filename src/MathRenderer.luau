@@ -42,6 +42,12 @@ local function renderText(box: Box, context: RenderContext): GuiObject
 	label.TextScaled = false
 	-- Otherwise Roblox collects individual glyphs for translation.
 	label.AutoLocalize = false
+	if payload.stroke then
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = context.color
+		stroke.Thickness = payload.stroke
+		stroke.Parent = label
+	end
 	return label
 end
 
@@ -178,6 +184,7 @@ local function renderLargeText(box: Box, renderBox: (box: Box) -> GuiObject): Gu
 	smaller.ascent, smaller.descent = math.round(box.ascent / scale), math.round(box.descent / scale)
 	smaller.payload = table.clone(box.payload)
 	smaller.payload.fontSize = MAX_TEXT_SIZE
+	smaller.payload.stroke = if box.payload.stroke then box.payload.stroke / scale else nil
 
 	local enlarged = transparentFrame()
 	enlarged.Size = UDim2.fromScale(1 / scale, 1 / scale)
