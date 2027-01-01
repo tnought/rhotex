@@ -36,6 +36,9 @@ export type View = {
 	unmount: (self: View) -> (),
 }
 
+-- Roblox smooths no lines in a SurfaceGui. As thin as on a screen, they would drop out a few steps away from it.
+local BOARD_LINE_THICKNESS = 0.06
+
 local RhoTeX = {}
 local fallbackMeasure: MeasureFallbackFn? = nil
 
@@ -46,6 +49,10 @@ local KINDS: { [string]: boolean } =
 -- A misspelled kind would be a handler that never runs.
 local function unknownKind(kind: string): string
 	return `Unknown box kind "{kind}": use Text, Rule, Path, Group or Fallback`
+end
+
+local function isOnBoard(container: Instance): boolean
+	return container:IsA("SurfaceGuiBase") or container:FindFirstAncestorWhichIsA("SurfaceGuiBase") ~= nil
 end
 
 local function unmount(self: View)
@@ -69,11 +76,13 @@ function RhoTeX.render(container: Instance, tex: string, options: RenderOptions?
 		end
 	end
 	local result = MathParser.parse(tex, options)
-	local layoutOptions: MathLayout.LayoutOptions = options or {}
+	local layoutOptions: MathLayout.LayoutOptions = if options then table.clone(options) else {}
 	-- A registered measure function belongs to the registered handler.
 	if fallbackMeasure and not layoutOptions.measureFallback and not (own and own.Fallback) then
-		layoutOptions = table.clone(layoutOptions)
 		layoutOptions.measureFallback = fallbackMeasure
+	end
+	if layoutOptions.lineThickness == nil and isOnBoard(container) then
+		layoutOptions.lineThickness = BOARD_LINE_THICKNESS
 	end
 	local box = MathLayout.layout(result.ast, layoutOptions)
 	local root = MathRenderer.render(box, color, handlers)

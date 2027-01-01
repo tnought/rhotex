@@ -45,11 +45,25 @@ local function renderText(box: Box, context: RenderContext): GuiObject
 	return label
 end
 
+-- Under a UIScale, a line can get thinner than a pixel. Roblox then leaves it out wherever it covers no pixel's middle,
+-- so it's drawn a whole pixel thick instead.
 local function renderRule(_box: Box, context: RenderContext): GuiObject
-	local frame = Instance.new("Frame")
-	frame.BackgroundColor3 = context.color
-	frame.BackgroundTransparency = 0
-	frame.BorderSizePixel = 0
+	local frame = transparentFrame()
+	local line = Instance.new("Frame")
+	line.AnchorPoint = Vector2.new(0.5, 0.5)
+	line.Position = UDim2.fromScale(0.5, 0.5)
+	line.Size = UDim2.fromScale(1, 1)
+	line.BackgroundColor3 = context.color
+	line.BackgroundTransparency = 0
+	line.BorderSizePixel = 0
+	line.Parent = frame
+
+	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		local drawn = frame.AbsoluteSize
+		if drawn.X > 0 and drawn.Y > 0 then
+			line.Size = UDim2.fromScale(math.max(1, 1 / drawn.X), math.max(1, 1 / drawn.Y))
+		end
+	end)
 	return frame
 end
 
@@ -63,13 +77,17 @@ local function renderGroup(box: Box, context: RenderContext): GuiObject
 	return frame
 end
 
--- Roblox draws a Path2D thinner than its Thickness, and can't draw every width: nothing between 2.3 and 3.7 pixels,
--- or between 6.6 and 7.8. Measured in Studio on a Mac; a simulated PC and phone gave the same.
+-- On a screen, Roblox draws a Path2D thinner than its Thickness, and can't draw every width: nothing between 2.3 and
+-- 3.7 pixels, or between 6.6 and 7.8. Measured in Studio on a Mac; a simulated PC and phone gave the same.
 local ASKED = { 0, 1, 1.5, 2, 2.5, 3, 3.5, 3.75, 4, 4.5, 5, 6, 7, 7.75, 8, 9, 10 }
 local DRAWN = { 0, 0.98, 1.29, 1.5, 1.72, 1.98, 2.2, 2.33, 3.7, 4.15, 4.5, 5.26, 5.97, 6.6, 7.84, 8.7, 9.57 }
 
--- The Thickness that comes out closest to `width` pixels, so that a drawn line matches the rules beside it.
-local function thicknessFor(width: number): number
+-- The Thickness that comes out closest to `width` pixels, so that a drawn line matches the rules beside it. In the
+-- world, on a SurfaceGui or BillboardGui, every line comes out one pixel wider than its Thickness.
+local function thicknessFor(width: number, inWorld: boolean?): number
+	if inWorld then
+		return math.max(0.05, width - 1) -- 0 would draw nothing
+	end
 	for i = 2, #DRAWN do
 		if width <= DRAWN[i] then
 			local share = (width - DRAWN[i - 1]) / (DRAWN[i] - DRAWN[i - 1])
@@ -80,6 +98,11 @@ local function thicknessFor(width: number): number
 		end
 	end
 	return width * 1.045
+end
+
+local function isInWorld(object: Instance): boolean
+	local gui = object:FindFirstAncestorWhichIsA("LayerCollector")
+	return gui ~= nil and (gui:IsA("SurfaceGuiBase") or gui:IsA("BillboardGui"))
 end
 
 -- Points and handles are shares of the frame, so they follow a UIScale by themselves. The thickness doesn't.
@@ -109,8 +132,10 @@ local function renderPath(box: Box, context: RenderContext): GuiObject
 	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		local drawnHeight = frame.AbsoluteSize.Y
 		if drawnHeight > 0 then
+			local inWorld = isInWorld(frame)
 			for i, path in ipairs(paths) do
-				path.Thickness = thicknessFor(lines[i].thickness * drawnHeight / height)
+				local pixels = math.max(1, lines[i].thickness * drawnHeight / height) -- at least one, like a rule
+				path.Thickness = thicknessFor(pixels, inWorld)
 			end
 		end
 	end)

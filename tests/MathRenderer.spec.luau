@@ -142,16 +142,28 @@ runTest("a Text handler gets at most 100 too, and what it returns is enlarged", 
 	end
 end)
 
+-- The line is a frame of its own, because it can be thicker than its box on screen.
+local function checkRule(frame: GuiObject)
+	assertEq(frame.ClassName, "Frame", "rule class")
+	assertEq(frame.BackgroundTransparency, 1, "nothing behind the line")
+	assertEq(#frame:GetChildren(), 1, "one line")
+	local line = frame:GetChildren()[1] :: Frame
+	assertEq(line.ClassName, "Frame", "line class")
+	assertEq(line.Size, UDim2.fromScale(1, 1), "fills its box")
+	assertEq(line.AnchorPoint, Vector2.new(0.5, 0.5), "grows from its middle")
+	assertEq(line.Position, UDim2.fromScale(0.5, 0.5), "in the middle")
+	assertEq(line.BackgroundColor3, color, "fill")
+	assertEq(line.BackgroundTransparency, 0, "opacity")
+	assertEq(line.BorderSizePixel, 0, "border")
+end
+
 runTest("Rule fills the measured thickness with the formula color", function()
 	local view = RhoTeX.render(Instance.new("Frame"), "\\frac12", options)
 	local rule = childrenOf(view.box)[2]
 	local frame = view.root:GetChildren()[2] :: Frame
 	assertEq(rule.kind, "Rule", "fraction bar")
-	assertEq(frame.ClassName, "Frame", "rule class")
 	assertEq(frame.Size.Y.Offset, rule.payload.thickness, "thickness")
-	assertEq(frame.BackgroundColor3, color, "fill")
-	assertEq(frame.BackgroundTransparency, 0, "opacity")
-	assertEq(frame.BorderSizePixel, 0, "border")
+	checkRule(frame)
 end)
 
 local classes: { [string]: string } =
@@ -188,6 +200,9 @@ local function checkTree(box: Box, object: GuiObject)
 			checkPath(box, line, children[i] :: Path2D)
 		end
 		return
+	elseif box.kind == "Rule" then
+		checkRule(object)
+		return
 	end
 	local boxes = box.children or {}
 	assertEq(#children, #boxes, box.kind .. " child count")
@@ -217,6 +232,58 @@ runTest("a drawn line is as thick as asked, or as close as Roblox gets", functio
 		assertTrue(thickness >= previous, "never thinner for a wider line at " .. width)
 		previous = thickness
 	end
+end)
+
+runTest("a drawn line in the world is a pixel wider than asked", function()
+	local thicknessFor = MathRenderer.thicknessFor
+	assertEq(thicknessFor(4, true), 3, "four pixels need three")
+	assertEq(thicknessFor(2.5, true), 1.5, "no gaps")
+	assertTrue(thicknessFor(1, true) > 0, "a thickness of 0 draws nothing")
+	assertTrue(thicknessFor(1, true) <= 0.1, "one pixel")
+end)
+
+-- At size 64, lines are 2 pixels thick on a screen and 4 on a board.
+runTest("a formula on a board gets thicker lines, unless the caller chose them", function()
+	local surface = Instance.new("SurfaceGui")
+	local inside = Instance.new("Frame")
+	inside.Parent = surface
+	local plain: RhoTeX.RenderOptions = { measureText = fakeMeasure, fontSize = 64 }
+	local chosen = table.clone(plain)
+	chosen.lineThickness = 0.1
+	table.freeze(plain)
+	for _, case in
+		{
+			{ surface, plain, 4 },
+			{ inside, plain, 4 },
+			{ inside, chosen, 6 },
+			{ Instance.new("ScreenGui"), plain, 2 },
+			{ Instance.new("BillboardGui"), plain, 2 },
+			{ Instance.new("Frame"), plain, 2 },
+		} :: { { any } }
+	do
+		local view = RhoTeX.render(case[1], "\\frac{a}{b}", case[2])
+		assertEq(childrenOf(view.box)[2].payload.thickness, case[3], `bar in a {case[1].ClassName}`)
+	end
+	local black = Color3.new(0, 0, 0)
+	assertEq(RhoTeX.render(surface, "x").box.payload.fontSize, 24, "no options at all")
+	assertEq((RhoTeX.render(surface, "x").root :: TextLabel).TextColor3, black, "and the usual color")
+end)
+
+runTest("a board keeps the size that a registered Fallback handler gives", function()
+	withRegistration("Fallback", function()
+		RhoTeX.registerRenderer("Fallback", function()
+			return Instance.new("Frame")
+		end, function()
+			return { width = 42, ascent = 21, descent = 4 }
+		end)
+		local view = RhoTeX.render(
+			Instance.new("SurfaceGui"),
+			"\\frac{\\foo}{a}",
+			{ measureText = fakeMeasure, fontSize = 64 }
+		)
+		assertEq(childrenOf(view.box)[1].width, 42, "its size")
+		assertEq(childrenOf(view.box)[2].payload.thickness, 4, "thicker bar")
+	end)
 end)
 
 runTest("text tags remain literal", function()

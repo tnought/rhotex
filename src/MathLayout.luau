@@ -65,6 +65,7 @@ export type LayoutOptions = {
 	scriptScale: number?,
 	ascentRatio: number?,
 	mathAxisRatio: number?,
+	lineThickness: number?,
 	fonts: Fonts?,
 	measureText: MeasureFn?,
 	measureFallback: MeasureFallbackFn?,
@@ -86,6 +87,7 @@ type ResolvedConfig = {
 	scriptScale: number,
 	ascentRatio: number,
 	mathAxisRatio: number,
+	lineThickness: number,
 	fonts: FontTable,
 	greek: FontSpec,
 	ownNormal: boolean, -- whether the caller gave these fonts
@@ -100,6 +102,7 @@ local DEFAULT_FRAC_SCALE = 0.85
 local DEFAULT_SCRIPT_SCALE = 0.70
 local DEFAULT_ASCENT_RATIO = 0.78
 local DEFAULT_MATH_AXIS_RATIO = 0.25 -- the middle of + and = in the default font
+local DEFAULT_LINE_THICKNESS = 0.0346 -- the same as in LaTeX, and close to the strokes of the signs
 
 type AtomClass = "ord" | "op" | "bin" | "rel" | "open" | "close" | "punct" | "inner"
 
@@ -403,8 +406,6 @@ local function makeDefaultFonts(): FontTable
 end
 
 local MAX_TEXT_SIZE = 100 -- the largest text that Roblox draws
--- Fraction bars and roots, as a share of the text size: the same as in LaTeX, and close to the strokes of the signs.
-local LINE_THICKNESS = 0.0346
 
 local function fontSizeInPixels(size: number): number
 	return math.clamp(math.round(size), 1, MAX_TEXT_SIZE)
@@ -433,6 +434,7 @@ local function resolveConfig(options: LayoutOptions?): ResolvedConfig
 		scriptScale = numberOr(given.scriptScale, DEFAULT_SCRIPT_SCALE),
 		ascentRatio = numberOr(given.ascentRatio, DEFAULT_ASCENT_RATIO),
 		mathAxisRatio = numberOr(given.mathAxisRatio, DEFAULT_MATH_AXIS_RATIO),
+		lineThickness = numberOr(given.lineThickness, DEFAULT_LINE_THICKNESS),
 		fonts = {
 			normal = if userFonts and userFonts.normal then userFonts.normal else getDefaults().normal,
 			italic = if userFonts and userFonts.italic then userFonts.italic else getDefaults().italic,
@@ -939,7 +941,7 @@ local function layoutFrac(
 
 	-- Without a bar, the two parts need no room for one.
 	local hasBar = node.bar ~= false
-	local ruleThickness = em(fontSize, LINE_THICKNESS, 1)
+	local ruleThickness = em(fontSize, config.lineThickness, 1)
 	local ruleGap = if hasBar then math.max(2, math.round(fontSize * 0.14)) else 0
 	local horizPad = if hasBar then math.max(2, math.round(fontSize * 0.12)) else 0
 	local sideGap = if hasBar then math.max(2, math.round(fontSize * 0.1)) else 0
@@ -1174,7 +1176,7 @@ local function layoutSqrt(
 	style: Style
 ): Box
 	local body = layoutNode(node.body, fontSize, config, style)
-	local thickness = em(fontSize, LINE_THICKNESS, 1)
+	local thickness = em(fontSize, config.lineThickness, 1)
 	local gap = em(fontSize, if style == "display" then 0.06 else 0.03, 1)
 	local pad = em(fontSize, 0.06, 1)
 	local height = thickness + gap + body.ascent + body.descent

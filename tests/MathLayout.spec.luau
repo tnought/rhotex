@@ -1121,6 +1121,18 @@ for _, tex in { "\\sqrt{x}", "\\sqrt{\\frac{a}{b}}", "\\sqrt[3]{x}", "\\sqrt[n+1
 	end
 end
 
+runTest("lineThickness: one share for bars and roots, and at least a pixel", function()
+	for _, case in { { 0.06, 64, 4 }, { 0.06, 8, 1 }, { 0.1, 48, 5 }, { 0, 48, 1 }, { 0 / 0, 48, 2 } } do
+		local share, size, thickness = case[1], case[2], case[3]
+		local options: LayoutOptions = { fontSize = size, lineThickness = share }
+		local root = rootParts(layout("\\sqrt{x}", options))
+		local label = ` at {share} of {size}`
+		assertEq(height(childrenOf(layout("\\frac{a}{b}", options))[2]), thickness, "fraction bar" .. label)
+		assertEq(height(root.bar), thickness, "bar of a root" .. label)
+		assertEq(root.sign.payload.lines[1].thickness, thickness, "root sign" .. label)
+	end
+end)
+
 runTest("root: an index sits left of the content and moves the root if it needs room", function()
 	local plain = layout("\\sqrt{x}", { fontSize = 40 })
 	local cube = layout("\\sqrt[3]{x}", { fontSize = 40 })
