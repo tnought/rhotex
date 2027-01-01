@@ -42,9 +42,13 @@ local function zeroMeasure()
 	return { width = 0, height = 0 }
 end
 
--- What players will read. The source can hide it: b{}a{}d is drawn as "bad".
+-- What players will read. The source can hide it: b{}a{}d is drawn as "bad". A box with a text stands for that text, and
+-- the boxes in it are only the parts that it's drawn with.
 local function drawnText(box: RhoTeX.Box): string
-	local text = box.payload.text or ""
+	if box.payload.text then
+		return box.payload.text
+	end
+	local text = ""
 	for _, child in ipairs(box.children or {}) do
 		text ..= drawnText(child)
 	end

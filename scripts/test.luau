@@ -21,6 +21,7 @@ local ROBLOX_GLOBALS: { [string]: any } = {
 	UDim = roblox.UDim,
 	UDim2 = roblox.UDim2,
 	Vector2 = roblox.Vector2,
+	game = roblox.Instance.new("DataModel"),
 }
 
 -- Lune has Path2D without its points, and UI objects without their signals and their size on screen. These stand in

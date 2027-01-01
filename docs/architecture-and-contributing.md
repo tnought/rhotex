@@ -77,7 +77,7 @@ Filter specs by passing any substring of a spec filename:
 lune run scripts/test MathLayout
 ```
 
-The test runner (`scripts/test.luau`) discovers every `tests/*.spec.luau` file (`MathParser.spec.luau`, `MathLayout.spec.luau`, `MathRenderer.spec.luau`, `Examples.spec.luau`), loads each spec in an isolated module graph with Roblox's `@self/` / `./` / `../` require rules and Lune's Roblox datatype globals, and exits non-zero on any failure.
+The test runner (`scripts/test.luau`) discovers every `tests/*.spec.luau` file (`MathParser.spec.luau`, `MathLayout.spec.luau`, `MathRenderer.spec.luau`, `Examples.spec.luau`, `PlayerFormulas.spec.luau`), loads each spec in an isolated module graph with Roblox's `@self/` / `./` / `../` require rules and Lune's Roblox datatype globals, and exits non-zero on any failure.
 
 ### Running tests and examples in Roblox Studio
 
