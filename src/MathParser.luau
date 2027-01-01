@@ -322,6 +322,13 @@ for _, bracket in BRACKETS do
 	end
 end
 
+-- Brackets of LaTeX's that RhoTeX can't draw yet.
+local OTHER_BRACKETS = string.split(
+	"uparrow downarrow updownarrow Uparrow Downarrow Updownarrow backslash lgroup rgroup lmoustache rmoustache "
+		.. "llbracket rrbracket ulcorner urcorner llcorner lrcorner",
+	" "
+)
+
 -- \big, \bigl, \bigr, \bigm and the three larger sizes of each.
 local SIZED_BRACKETS: { [string]: { size: number, side: BracketSide } } = {}
 for name, size in { big = 1.2, Big = 1.8, bigg = 2.4, Bigg = 3 } :: { [string]: number } do
@@ -545,16 +552,12 @@ local function isRowStop(tok: Token, stopOnRBrack: boolean): boolean
 	return tok.kind == "command" and (tok.value == "middle" or tok.value == "right" or tok.value == "end")
 end
 
--- Reads the bracket after \left, \middle, \right or \big. "." stands for none.
+-- Reads the bracket after \left, \middle, \right or \big. "." stands for none. What is no bracket is left alone: it
+-- belongs to the formula, or closes a group around the missing bracket.
 local function parseDelimiterToken(state: ParserState): string
 	local tok = peek(state)
-	if isRowStop(tok, false) then
-		-- Left alone, because it closes a group around the missing bracket.
-		addError(state, string.format("Expected delimiter at position %d", tok.pos))
-		return ""
-	end
-	consume(state)
 	if tok.kind == "symbol" or tok.kind == "lbrack" or tok.kind == "rbrack" then
+		consume(state)
 		if tok.value == "<" then
 			return "⟨"
 		elseif tok.value == ">" then
@@ -565,10 +568,13 @@ local function parseDelimiterToken(state: ParserState): string
 		local bracket = BRACKETS[tok.value]
 		local symbol = if bracket then bracket.symbol else ESCAPED_LITERALS[tok.value]
 		if symbol ~= nil then
+			consume(state)
 			return symbol
+		elseif table.find(OTHER_BRACKETS, tok.value) then
+			consume(state)
+			addError(state, string.format("Unsupported delimiter \\%s at position %d", tok.value, tok.pos))
+			return ""
 		end
-		addError(state, string.format("Unsupported delimiter \\%s at position %d", tok.value, tok.pos))
-		return ""
 	end
 	addError(state, string.format("Expected delimiter at position %d", tok.pos))
 	return ""
