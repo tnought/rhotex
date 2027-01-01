@@ -723,6 +723,10 @@ end
 
 local KEEPS_BRACES = { Bracket = true, Delim = true, BigOp = true, Style = true }
 
+local function isPrime(tok: Token): boolean
+	return tok.kind == "symbol" and (tok.value == "'" or tok.value == "′")
+end
+
 parseAtom = function(state: ParserState): AstNode
 	-- \left and \begin open a group that is one level deeper.
 	local depth = state.depth + (if CLOSED_BY[peek(state).value] then 1 else 0)
@@ -745,7 +749,9 @@ parseAtom = function(state: ParserState): AstNode
 
 	local tok = consume(state)
 
-	if tok.kind == "number" then
+	if isPrime(tok) then
+		return { kind = "Glyph", text = "′", style = "normal" }
+	elseif tok.kind == "number" then
 		return { kind = "Glyph", text = tok.value, style = "normal" }
 	elseif tok.kind == "ident" then
 		return { kind = "Glyph", text = tok.value, style = if state.upright then "normal" else "italic" }
@@ -933,6 +939,10 @@ local function readWord(state: ParserState): AstNode
 	return { kind = "Glyph", text = table.concat(parts), style = "normal" }
 end
 
+local function rowOf(children: { AstNode }): AstNode
+	return if #children == 1 then children[1] else { kind = "Row", children = children }
+end
+
 local function parseScriptedAtom(state: ParserState): AstNode
 	local first = peek(state)
 	local base: AstNode
@@ -940,13 +950,17 @@ local function parseScriptedAtom(state: ParserState): AstNode
 		-- As in LaTeX, the script hangs on nothing. It's reported because something is probably missing.
 		addUnexpected(state, first)
 		base = { kind = "Row", children = {} }
+	elseif isPrime(first) then
+		base = { kind = "Row", children = {} }
 	elseif state.upright and wordPart(first) ~= nil then
 		base = readWord(state)
 	else
 		base = parseAtom(state)
 	end
-	local supNode: AstNode? = nil
-	local subNode: AstNode? = nil
+	-- Primes and what follows a ^ are one superscript, as in LaTeX: f'^2 is f^{\prime 2}.
+	local sups: { AstNode } = {}
+	local subs: { AstNode } = {}
+	local hasSup = false
 	local limits: Limits? = nil
 
 	while true do
@@ -957,28 +971,31 @@ local function parseScriptedAtom(state: ParserState): AstNode
 			end
 			consume(state)
 			limits = (if nextTok.value == "limits" then "always" else "never") :: Limits
-		elseif nextTok.kind == "sup" then
-			consume(state)
-			state.depth += 1
-			local arg = parseArg(state)
-			state.depth -= 1
-			if supNode ~= nil then
+		elseif nextTok.kind == "sup" or isPrime(nextTok) then
+			if hasSup then
 				addError(state, string.format("Duplicate superscript at position %d", nextTok.pos))
 			end
-			supNode = arg
-		elseif nextTok.kind == "sub" then
-			consume(state)
+			if nextTok.kind == "sup" then
+				consume(state)
+				hasSup = true
+			end
 			state.depth += 1
-			local arg = parseArg(state)
+			table.insert(sups, parseArg(state))
 			state.depth -= 1
-			if subNode ~= nil then
+		elseif nextTok.kind == "sub" then
+			if #subs > 0 then
 				addError(state, string.format("Duplicate subscript at position %d", nextTok.pos))
 			end
-			subNode = arg
+			consume(state)
+			state.depth += 1
+			table.insert(subs, parseArg(state))
+			state.depth -= 1
 		else
 			break
 		end
 	end
+	local supNode = if #sups > 0 then rowOf(sups) else nil
+	local subNode = if #subs > 0 then rowOf(subs) else nil
 
 	if base.kind == "BigOp" then
 		base.upper, base.lower, base.limits = supNode, subNode, limits
@@ -1008,10 +1025,6 @@ local function readAtoms(state: ParserState, stopOnRBrack: boolean, children: { 
 			consume(state)
 		end
 	end
-end
-
-local function rowOf(children: { AstNode }): AstNode
-	return if #children == 1 then children[1] else { kind = "Row", children = children }
 end
 
 parseRow = function(state: ParserState, stopOnRBrack: boolean): AstNode

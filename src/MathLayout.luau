@@ -234,7 +234,6 @@ local COMPOSED: { [string]: { { text: string, x: number, y: number } } } = {
 	["≫"] = { { text = ">", x = 0, y = 0 }, { text = ">", x = 0.3, y = 0 } },
 	["⊆"] = { { text = "⊂", x = 0, y = -0.06 } }, -- and a rule below it
 	["⊇"] = { { text = "⊃", x = 0, y = -0.06 } }, -- the same
-	["′"] = { { text = "′", x = 0, y = 0.3 } }, -- lower, because it's written as a superscript: f^{\prime}
 }
 
 -- Brackets made of straight rules: whether the upright is at the right, and where it has an arm.
@@ -615,8 +614,21 @@ local function layoutComposed(sign: string, fontSize: number, config: ResolvedCo
 	return groupBox(width, ascent, descent, boxes)
 end
 
+-- A prime is a superscript, but as large as the text beside it. It's the ' of the letters, which leans like them. The
+-- group is as tall as its ink, so that it neither makes the line taller nor pushes a subscript down.
+local function layoutPrime(fontSize: number, config: ResolvedConfig): Box
+	local size = fontSizeInPixels(fontSize * 1.4)
+	local label = textBox({ text = "'", font = config.fonts.italic }, "italic", size, config)
+	local ascent = em(fontSize, 0.4)
+	label.x = -em(fontSize, 0.1)
+	label.y = ascent + em(fontSize, 0.53) - label.ascent
+	return groupBox(math.max(0, label.width - em(fontSize, 0.03)), ascent, 0, { label })
+end
+
 local function layoutGlyph(node: MathParser.GlyphNode, fontSize: number, config: ResolvedConfig): Box
-	if COMPOSED[node.text] then
+	if node.text == "′" then
+		return layoutPrime(fontSize, config)
+	elseif COMPOSED[node.text] then
 		return layoutComposed(node.text, fontSize, config)
 	end
 	local runs = splitByFont(node.text, pickFont(config, node.style), config.fonts)
@@ -1114,6 +1126,10 @@ local function layoutBigOp(
 
 	local lean = math.round((operator.lean or 0) * size)
 	if isStacked(node.limits or operator.limits, style) then
+		if upper ~= nil then
+			-- A prime ends at its baseline and would touch the sign.
+			upper.descent = math.max(upper.descent, em(scriptSize, 0.2))
+		end
 		return stackLimits(base, upper, lower, em(fontSize, 0.03, 1), lean)
 	end
 	local x = width + em(fontSize, 0.06, 1)

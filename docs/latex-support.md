@@ -7,7 +7,7 @@ It lays out and draws every command listed here, and shows [anything else](#unsu
 
 ### Basics, fractions, and scripts
 
-- **Letters, digits, brackets, and primes:** Type directly, for example `f'(x) = 2x + 1`. ASCII letters render in italics unless inside `\mathrm` or `\text`. A typed `-` renders as the Unicode minus sign `−` (U+2212).
+- **Letters, digits, brackets, and primes:** Type directly, for example `f'(x) = 2x + 1`. As in LaTeX, a typed `'` is the superscript `^{\prime}`, so `f'_1` and `x'^2` also work. ASCII letters render in italics unless inside `\mathrm` or `\text`. A typed `-` renders as the Unicode minus sign `−` (U+2212).
 - **Fractions and binomials:** `\frac{a}{b}`, `\dfrac{a}{b}`, `\tfrac{a}{b}`, and `\cfrac{a}{b}` all produce the same fraction layout. `\binom{n}{k}`, `\dbinom{n}{k}`, and `\tbinom{n}{k}` put the two parts in parentheses, with no bar between them.
 - **Roots:** `\sqrt{x}` and `\sqrt[3]{x}`. The sign grows with what is under it, and the index sits on its hook.
 - **Superscripts and subscripts:** `x^2`, `a_i`, `x_i^2`, `r^{n-1}`. For a prescript before a symbol, attach it to an empty group: `{}^{14}\mathrm{C}`.

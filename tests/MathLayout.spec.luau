@@ -642,8 +642,7 @@ runTest("fonts: every symbol command is drawn in a font that has its sign", func
 end)
 
 runTest("text: composed signs take up one line and keep their place in the row", function()
-	local composed =
-		{ "\\cdots", "\\vdots", "\\ddots", "\\subseteq", "\\supseteq", "\\ll", "\\gg", "\\prime" }
+	local composed = { "\\cdots", "\\vdots", "\\ddots", "\\subseteq", "\\supseteq", "\\ll", "\\gg" }
 	for _, tex in composed do
 		local box = layout(tex, { fontSize = 50 })
 		assertEq(box.kind, "Group", tex .. " kind")
@@ -662,6 +661,51 @@ runTest("text: composed signs take up one line and keep their place in the row",
 	local dots = childrenOf(layout("\\ddots", { fontSize = 50 }))
 	assertTrue(dots[1].x < dots[2].x and dots[2].x < dots[3].x, "to the right")
 	assertTrue(dots[1].y < dots[2].y and dots[2].y < dots[3].y, "and down")
+end)
+
+-- The label of the first prime in a box, and how far its top is from the top of that box.
+local function findPrime(box: Box): (Box?, number)
+	if box.payload.text == "'" then
+		return box, 0
+	end
+	for _, child in ipairs(box.children or {}) do
+		local label, y = findPrime(child)
+		if label then
+			return label, y + child.y
+		end
+	end
+	return nil, 0
+end
+
+runTest("prime: as large as the text, and a line with one is no taller", function()
+	for _, size in { 14, 24, 50 } do
+		local plain, primed = layout("f(x)", { fontSize = size }), layout("f'(x)", { fontSize = size })
+		assertEq(primed.ascent, plain.ascent, "ascent at " .. size)
+		assertEq(primed.descent, plain.descent, "descent at " .. size)
+		local label = findPrime(primed)
+		assertTrue(label ~= nil and math.abs(label.payload.fontSize - size) <= 1, "text size at " .. size)
+	end
+end)
+
+runTest("prime: a subscript stands under it, where it is without the prime", function()
+	local plain, primed = childrenOf(layout("f_1")), childrenOf(layout("f'_1"))
+	assertEq(primed[3].x, plain[2].x, "x")
+	assertEq(primed[3].y, plain[2].y, "y")
+	assertTrue(primed[2].x < primed[3].x + primed[3].width, "above each other")
+end)
+
+runTest("prime: at the top of a tall bracket", function()
+	local box = layout("\\left( \\frac{\\frac{a}{b}}{\\frac{c}{d}} \\right)'", { fontSize = 50 })
+	local _, y = findPrime(box)
+	assertTrue(math.abs(y) <= 4, "level with its top")
+end)
+
+runTest("prime: as far above a sum as another limit", function()
+	local other, primed = childrenOf(layout("\\sum^n")), childrenOf(layout("\\sum'"))
+	local function gap(boxes: { Box }): number
+		return boxes[1].y - (boxes[2].y + boxes[2].ascent)
+	end
+	assertTrue(math.abs(gap(primed) - gap(other)) <= 1, "from its baseline to the sign")
 end)
 
 runTest("text: ascentRatio places the baseline of text, shown source and an empty row", function()
