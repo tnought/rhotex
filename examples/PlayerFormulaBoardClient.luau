@@ -140,9 +140,10 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 	local alive = true
 
 	local function updatePreview()
+		local sentBefore = lastSentAt
 		local view = preview.show(input.Text)
-		if not view then
-			return -- a newer formula has taken its place
+		if not view or lastSentAt ~= sentBefore then
+			return -- a newer formula has taken its place, or this one was sent while its font loaded
 		end
 		if #view.errors > 0 then
 			statusLabel.TextColor3 = Color3.fromRGB(255, 168, 120)

@@ -166,11 +166,9 @@ function InlineBaseline.mount(container: Instance): () -> ()
 	end)
 
 	for index, sample in ipairs(samples) do
-		local row = InlineBaseline.mountInline(root, sample.prefix, sample.tex, {
-			fontSize = 28,
-			showGuide = showGuide,
-		})
+		local row = InlineBaseline.mountInline(root, sample.prefix, sample.tex, { fontSize = 28 })
 		row.frame.LayoutOrder = index + 1
+		row.guide.Visible = showGuide
 		table.insert(rows, row)
 	end
 
