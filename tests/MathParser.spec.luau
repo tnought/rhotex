@@ -717,6 +717,13 @@ runTest("fallback: a backslash takes the whole character after it", function()
 	end
 end)
 
+runTest("fallback: a backslash in front of a typed letter, operator or bracket is not that sign", function()
+	for _, character in { "π", "Σ", "∑", "⟨" } do
+		checkTree("\\" .. character .. " + 1", "[<\\" .. character .. "> + 1]", 0)
+	end
+	checkTree("\\mathrm{a\\μ m}", "[a <\\μ> m]", 0)
+end)
+
 runTest("safety: max recursion depth prevents stack overflow", function()
 	local deep = string.rep("{", 40) .. "x" .. string.rep("}", 40)
 	assertTrue(#MathParser.parse(deep, { maxDepth = 8 }).errors >= 1, "expected max depth error")

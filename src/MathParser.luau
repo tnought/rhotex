@@ -755,18 +755,20 @@ parseAtom = function(state: ParserState): AstNode
 	end
 
 	local tok = consume(state)
+	-- \π is a command of that name, and not the letter.
+	local sign = if tok.kind == "symbol" then tok.value else ""
 
 	if isPrime(tok) then
 		return { kind = "Glyph", text = "′", style = "normal" }
 	elseif tok.kind == "number" then
 		return { kind = "Glyph", text = tok.value, style = "normal" }
-	elseif tok.kind == "ident" or GREEK_LETTERS[tok.value] then
+	elseif tok.kind == "ident" or GREEK_LETTERS[sign] then
 		return { kind = "Glyph", text = tok.value, style = if state.upright then "normal" else "italic" }
-	elseif TYPED_BRACKETS[tok.value] ~= nil then
-		local bracket = TYPED_BRACKETS[tok.value]
+	elseif TYPED_BRACKETS[sign] ~= nil then
+		local bracket = TYPED_BRACKETS[sign]
 		return { kind = "Bracket", symbol = bracket.symbol, size = 1, side = bracket.side }
-	elseif TYPED_BIG_OPS[tok.value] then
-		return { kind = "BigOp", symbol = tok.value, rawTex = tok.value }
+	elseif TYPED_BIG_OPS[sign] then
+		return { kind = "BigOp", symbol = sign, rawTex = sign }
 	elseif tok.kind == "symbol" or tok.kind == "lbrack" or tok.kind == "rbrack" then
 		if tok.value == "$" then
 			addUnexpected(state, tok)
@@ -927,7 +929,7 @@ end
 
 -- What a token adds to a word inside \mathrm, or nil if it isn't part of one.
 local function wordPart(tok: Token): string?
-	if tok.kind == "ident" or tok.kind == "number" or GREEK_LETTERS[tok.value] then
+	if tok.kind == "ident" or tok.kind == "number" or (tok.kind == "symbol" and GREEK_LETTERS[tok.value]) then
 		return tok.value
 	end
 	local symbol = if tok.kind == "command" then GREEK_AND_SYMBOLS[tok.value] else nil
