@@ -90,29 +90,57 @@ runTest("Fallback draws the layout's single line of text", function()
 	checkLabel(view.box, view.root)
 end)
 
+local large: RhoTeX.RenderOptions = { measureText = fakeMeasure, color = color, fontSize = 80 }
+
+-- The object that draws a sign larger than 100, and what enlarges it. Both are in a frame as large as the sign.
+local function findEnlarged(view: RhoTeX.View): (Box, GuiObject, UIScale)
+	local box, frame = childrenOf(view.box)[1], view.root:GetChildren()[1] :: GuiObject
+	assertEq(box.payload.fontSize, 147, "size of the sign")
+	checkPlacement(box, frame)
+	assertEq(frame.BackgroundTransparency, 1, "background")
+	local holder = frame:GetChildren()[1] :: GuiObject
+	assertEq(holder.BackgroundTransparency, 1, "background inside")
+	local scale = holder:FindFirstChildOfClass("UIScale") :: UIScale
+	local object = holder:FindFirstChildWhichIsA("GuiObject") :: GuiObject
+	assertTrue(math.abs(scale.Scale - 1.47) < 0.001, "enlarged to the size of the sign")
+	assertTrue(math.abs(holder.Size.X.Scale * 1.47 - 1) < 0.001, "as wide as its box")
+	assertTrue(math.abs(holder.Size.Y.Scale * 1.47 - 1) < 0.001, "as tall as its box")
+	return box, object, scale
+end
+
 runTest(
-	"Text larger than 100 is made at 100 and enlarged, because Roblox draws none that is larger",
+	"Text larger than 100 is drawn at 100 and enlarged, because Roblox draws none that is larger",
 	function()
-		local view = RhoTeX.render(Instance.new("Frame"), "\\sim", {
-			measureText = fakeMeasure,
-			color = color,
-			fontSize = 80,
-		})
-		local box, frame = childrenOf(view.box)[1], view.root:GetChildren()[1] :: GuiObject
-		assertEq(box.payload.fontSize, 147, "size of the sign")
-		checkPlacement(box, frame)
-		assertEq(frame.BackgroundTransparency, 1, "background")
-		local label = frame:GetChildren()[1] :: TextLabel
-		local scale = label:GetChildren()[1] :: UIScale
+		local _, object = findEnlarged(RhoTeX.render(Instance.new("Frame"), "\\sim", large))
+		local label = object :: TextLabel
 		assertEq(label.Text, "~", "text")
 		assertEq(label.TextSize, 100, "text size")
 		assertEq(label.TextColor3, color, "color")
-		assertEq(scale.ClassName, "UIScale", "scale")
-		assertTrue(math.abs(scale.Scale - 1.47) < 0.001, "enlarged to the size of the sign")
-		assertTrue(math.abs(label.Size.X.Scale * 1.47 - 1) < 0.001, "as wide as its box")
-		assertTrue(math.abs(label.Size.Y.Scale * 1.47 - 1) < 0.001, "as tall as its box")
+		assertEq(label.Position, UDim2.fromOffset(0, 0), "position")
 	end
 )
+
+runTest("a Text handler gets at most 100 too, and what it returns is enlarged", function()
+	for _, returnsNil in ipairs({ false, true }) do
+		local seen: { Box } = {}
+		local own = table.clone(large)
+		own.renderers = {
+			Text = function(box: Box)
+				table.insert(seen, box)
+				return if returnsNil then nil else Instance.new("TextButton")
+			end,
+		}
+		local box, object = findEnlarged(RhoTeX.render(Instance.new("Frame"), "\\sim", own))
+		assertEq(#seen, 1, "calls")
+		assertEq(seen[1].payload.fontSize, 100, "text size")
+		assertEq(seen[1].payload.text, "~", "text")
+		assertEq(seen[1].payload.font, box.payload.font, "font")
+		for _, side in ipairs({ "width", "ascent", "descent" }) do
+			assertEq((seen[1] :: any)[side], math.round((box :: any)[side] / 1.47), side)
+		end
+		assertEq(object.ClassName, if returnsNil then "TextLabel" else "TextButton", "class")
+	end
+end)
 
 runTest("Rule fills the measured thickness with the formula color", function()
 	local view = RhoTeX.render(Instance.new("Frame"), "\\frac12", options)

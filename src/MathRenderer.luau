@@ -19,6 +19,13 @@ export type RendererRegistry = { [string]: RenderHandler }
 
 local MAX_TEXT_SIZE = 100 -- Roblox draws no larger text
 
+local function transparentFrame(): Frame
+	local frame = Instance.new("Frame")
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
+	return frame
+end
+
 local function renderText(box: Box, context: RenderContext): GuiObject
 	local payload = box.payload
 	local label = Instance.new("TextLabel")
@@ -35,20 +42,7 @@ local function renderText(box: Box, context: RenderContext): GuiObject
 	label.TextScaled = false
 	-- Otherwise Roblox collects individual glyphs for translation.
 	label.AutoLocalize = false
-	if payload.fontSize <= MAX_TEXT_SIZE then
-		return label
-	end
-
-	local enlarged = Instance.new("UIScale")
-	enlarged.Scale = payload.fontSize / MAX_TEXT_SIZE
-	enlarged.Parent = label
-	label.TextSize = MAX_TEXT_SIZE
-	label.Size = UDim2.fromScale(1 / enlarged.Scale, 1 / enlarged.Scale)
-	local frame = Instance.new("Frame")
-	frame.BackgroundTransparency = 1
-	frame.BorderSizePixel = 0
-	label.Parent = frame
-	return frame
+	return label
 end
 
 local function renderRule(_box: Box, context: RenderContext): GuiObject
@@ -60,9 +54,7 @@ local function renderRule(_box: Box, context: RenderContext): GuiObject
 end
 
 local function renderGroup(box: Box, context: RenderContext): GuiObject
-	local frame = Instance.new("Frame")
-	frame.BackgroundTransparency = 1
-	frame.BorderSizePixel = 0
+	local frame = transparentFrame()
 	if box.children then
 		for _, child in ipairs(box.children) do
 			context.renderBox(child).Parent = frame
@@ -94,9 +86,7 @@ end
 local function renderPath(box: Box, context: RenderContext): GuiObject
 	local width, height = box.width, box.ascent + box.descent
 	local payload = box.payload
-	local frame = Instance.new("Frame")
-	frame.BackgroundTransparency = 1
-	frame.BorderSizePixel = 0
+	local frame = transparentFrame()
 
 	local points: { Path2DControlPoint } = {}
 	for i, point in ipairs(payload.points :: { MathShapes.Point }) do
@@ -147,6 +137,29 @@ function MathRenderer.getHandlers(): RendererRegistry
 	return currentHandlers
 end
 
+-- A sign larger than Roblox draws text. Its handler draws it as large as it can be, and a UIScale enlarges that. The
+-- UIScale has a frame of its own, because what the handler returns may have one too.
+local function renderLargeText(box: Box, renderBox: (box: Box) -> GuiObject): GuiObject
+	local scale = box.payload.fontSize / MAX_TEXT_SIZE
+	local smaller = table.clone(box)
+	smaller.x, smaller.y = 0, 0
+	smaller.width = math.round(box.width / scale)
+	smaller.ascent, smaller.descent = math.round(box.ascent / scale), math.round(box.descent / scale)
+	smaller.payload = table.clone(box.payload)
+	smaller.payload.fontSize = MAX_TEXT_SIZE
+
+	local enlarged = transparentFrame()
+	enlarged.Size = UDim2.fromScale(1 / scale, 1 / scale)
+	local uiScale = Instance.new("UIScale")
+	uiScale.Scale = scale
+	uiScale.Parent = enlarged
+	renderBox(smaller).Parent = enlarged
+
+	local frame = transparentFrame()
+	enlarged.Parent = frame
+	return frame
+end
+
 -- Draws a box tree and returns its root, without a parent. The current handlers are used if none are given.
 function MathRenderer.render(box: Box, color: Color3, registry: RendererRegistry?): GuiObject
 	local handlers = registry or currentHandlers
@@ -156,7 +169,12 @@ function MathRenderer.render(box: Box, color: Color3, registry: RendererRegistry
 		if not handler then
 			error(`No renderer registered for {child.kind}`)
 		end
-		local object = handler(child, context)
+		local object: GuiObject?
+		if child.kind == "Text" and child.payload.fontSize > MAX_TEXT_SIZE then
+			object = renderLargeText(child, context.renderBox)
+		else
+			object = handler(child, context)
+		end
 		if object == nil and builtins[child.kind] then
 			object = builtins[child.kind](child, context)
 		end
