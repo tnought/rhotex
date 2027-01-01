@@ -5,6 +5,8 @@
   </picture>
 </h1>
 
+[![CI](https://github.com/tnought/rhotex/actions/workflows/ci.yml/badge.svg)](https://github.com/tnought/rhotex/actions/workflows/ci.yml)
+
 LaTeX math, drawn natively in Roblox.
 
 RhoTeX covers a subset of LaTeX and is written in strict Luau.
@@ -75,6 +77,25 @@ Set `ZIndexBehavior = Enum.ZIndexBehavior.Sibling` on script-created `ScreenGui`
 | `view.errors` | Parser warnings with byte positions; empty when input is valid |
 | `view:unmount()` | Destroys `view.root` (safe to call more than once) |
 
+## Examples
+
+![RhoTeX Studio showcase showing the eight-tab sidebar and the Game UI formula gallery](docs/showcase.png)
+
+Runnable `--!strict` Luau scripts live in [`examples/`](examples/) and are checked by CI (formatting, linting, strict types under both solvers, and Rojo build):
+
+- **2D UI**: [`FormulaGallery.luau`](examples/FormulaGallery.luau), [`ReactiveFormulaCard.luau`](examples/ReactiveFormulaCard.luau), and [`InlineBaseline.luau`](examples/InlineBaseline.luau)
+- **Typography and custom renderers**: [`TypographyAndRules.luau`](examples/TypographyAndRules.luau) and [`CustomFallbackRenderer.luau`](examples/CustomFallbackRenderer.luau)
+- **3D world and player input**: [`WorldChalkboard.luau`](examples/WorldChalkboard.luau), [`PlayerFormulaBoardServer.luau`](examples/PlayerFormulaBoardServer.luau), and [`PlayerFormulaBoardClient.luau`](examples/PlayerFormulaBoardClient.luau)
+- **Headless validation**: [`HeadlessValidation.luau`](examples/HeadlessValidation.luau) (parses and estimates layout bounds in Lune without Roblox Studio)
+
+To try all eight tabs and the 3D `SurfaceGui`/`BillboardGui` scene interactively in Roblox Studio (mounted by [`StudioShowcase.luau`](examples/StudioShowcase.luau)):
+
+```sh
+rojo build examples.project.json --output rhotex-examples.rbxlx
+```
+
+Open `rhotex-examples.rbxlx` in Studio and press Play. See [Examples](docs/examples.md) for the full cookbook.
+
 ## Documentation
 
 | Guide | What it covers |
@@ -103,7 +124,7 @@ lune run scripts/test
 
 Pass part of a spec filename to filter tests (for example, `lune run scripts/test MathLayout`).
 CI checks formatting (`stylua`), linting (`selene`), strict types (`luau-lsp` under both type solvers), unit tests (`lune`), and Rojo builds (`default`, `test`, and `examples`).
-Build `examples.project.json` (`rojo build examples.project.json --output rhotex-examples.rbxlx`) to try every example interactively in Roblox Studio, or see [Architecture and contributing](docs/architecture-and-contributing.md) for Studio tests (`test.project.json`).
+See [Architecture and contributing](docs/architecture-and-contributing.md) for running the Studio test place (`test.project.json`).
 
 ## License
 
