@@ -50,6 +50,14 @@ local function renderText(box: Box, context: RenderContext): GuiObject
 	return label
 end
 
+-- The size on screen of the frame that holds `line`. For the functions below, which run when that size changes: Roblox
+-- keeps them as long as the frame lives, so if they referred to the frame itself, each would keep the other, and a
+-- formula that nobody destroys would stay in memory.
+local function sizeOfFrameAround(line: Instance): Vector2
+	local frame = line.Parent
+	return if frame and frame:IsA("GuiObject") then frame.AbsoluteSize else Vector2.zero
+end
+
 -- Under a UIScale, a line can get thinner than a pixel. Roblox then leaves it out wherever it covers no pixel's middle,
 -- so it's drawn a whole pixel thick instead.
 local function renderRule(_box: Box, context: RenderContext): GuiObject
@@ -64,7 +72,7 @@ local function renderRule(_box: Box, context: RenderContext): GuiObject
 	line.Parent = frame
 
 	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		local drawn = frame.AbsoluteSize
+		local drawn = sizeOfFrameAround(line)
 		if drawn.X > 0 and drawn.Y > 0 then
 			line.Size = UDim2.fromScale(math.max(1, 1 / drawn.X), math.max(1, 1 / drawn.Y))
 		end
@@ -135,12 +143,11 @@ local function renderPath(box: Box, context: RenderContext): GuiObject
 	end
 
 	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		local drawnHeight = frame.AbsoluteSize.Y
-		if drawnHeight > 0 then
-			local inWorld = isInWorld(frame)
-			for i, path in ipairs(paths) do
+		for i, path in ipairs(paths) do
+			local drawnHeight = sizeOfFrameAround(path).Y
+			if drawnHeight > 0 then
 				local pixels = math.max(1, lines[i].thickness * drawnHeight / height) -- at least one, like a rule
-				path.Thickness = thicknessFor(pixels, inWorld)
+				path.Thickness = thicknessFor(pixels, isInWorld(path))
 			end
 		end
 	end)

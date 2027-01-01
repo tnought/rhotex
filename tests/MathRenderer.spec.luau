@@ -332,6 +332,41 @@ if not game:GetService("RunService"):IsStudio() then
 			end
 		end
 	)
+
+	-- Roblox keeps a connected function as long as its object lives. A function that refers to this object itself keeps
+	-- it alive in turn, and a formula that nobody destroys stays in memory. The stand-ins keep every connected function,
+	-- so whatever one refers to is still here after the garbage is gone.
+	runTest("a line that follows the size of its frame doesn't keep the frame in memory", function()
+		local bar = childrenOf(RhoTeX.render(Instance.new("Frame"), "\\frac12", options).box)[2]
+		local sign = childrenOf(RhoTeX.render(Instance.new("Frame"), "\\sqrt{x}", options).box)[1]
+
+		local made = setmetatable({}, { __mode = "k" }) :: any
+		local library = Instance :: any
+		local create = library.new
+		library.new = function(class: string): Instance
+			local object = create(class)
+			made[object] = true
+			return object
+		end
+		for _, box in { bar, sign } do
+			MathRenderer.render(box, Color3.new(0, 0, 0))
+		end
+		library.new = create
+
+		-- Twice, because the first round may have begun before the frames were dropped.
+		for _ = 1, 2 do
+			local control = setmetatable({ {} } :: { any }, { __mode = "v" }) :: any
+			while control[1] do
+				local _garbage = table.create(1000, 0)
+			end
+		end
+		local kept = 0
+		for object in made do
+			kept += 1
+			assertTrue(object.Parent ~= nil, `a {object.ClassName} without a parent is still there`)
+		end
+		assertTrue(kept > 0, "the lines themselves, or this test sees nothing")
+	end)
 end
 
 -- At size 64, lines are 2 pixels thick on a screen and 4 on a board.

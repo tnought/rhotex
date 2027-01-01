@@ -45,19 +45,33 @@ roblox.implementMethod("Path2D", "GetControlPoints", function(path: any): { any 
 	end
 	return {}
 end)
-local connected: { { object: any, property: string, run: () -> () } } = {}
+-- A connected function names its object by a number, and doesn't hold it: a spec looks at what the functions themselves
+-- keep in memory.
+local connected: { { object: number, property: string, run: () -> () } } = {}
+local lastNumber = 0
+local function numberOf(object: any): number
+	local number = object:GetAttribute("StandInNumber")
+	if not number then
+		lastNumber += 1
+		number = lastNumber
+		object:SetAttribute("StandInNumber", number)
+	end
+	return number
+end
 roblox.implementMethod("GuiObject", "GetPropertyChangedSignal", function(object: any, property: string): any
+	local number = numberOf(object)
 	return {
 		Connect = function(_signal: any, run: () -> ())
-			table.insert(connected, { object = object, property = property, run = run })
+			table.insert(connected, { object = number, property = property, run = run })
 		end,
 	}
 end)
 -- Roblox has no such method: there, only the screen sets this size.
 roblox.implementMethod("GuiObject", "SetAbsoluteSize", function(object: any, size: any)
 	object.AbsoluteSize = size
+	local number = numberOf(object)
 	for _, connection in connected do
-		if connection.object == object and connection.property == "AbsoluteSize" then
+		if connection.object == number and connection.property == "AbsoluteSize" then
 			connection.run()
 		end
 	end
