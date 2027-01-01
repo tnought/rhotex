@@ -36,6 +36,7 @@ RhoTeX uses standard Roblox UI (`TextLabel`, `Frame`, and `Path2D`) rather than 
 - **Brackets:** the font's own bracket if what it holds is no taller than a line of text. Above that, rules for the straight ones and an outline from `MathShapes.bracket` for the others. `⟨ ⟩ ⌊ ⌋ ⌈ ⌉` are always shapes, because Roblox finds no font for them.
 - **Big operators:** Guru's sign at a larger size. `\oint` gets a ring from `MathShapes.ring`, and `\bigcup` and `\bigcap` are large `∪` and `∩`.
 - **Matrices:** a grid whose rows share a baseline, in the same brackets.
+- **Primes:** the `'` of `fonts.italic`, about as large as the text, so that they lean like the letters.
 - **Signs that neither default font has** (`⋯`, `⋮`, `⋱`, `⊆`, `⊇`, `≪` and `≫`) are put together from ones they do have.
 
 To add a kind of node, give it a type and a parsing rule in `MathParser`, a rule in `layoutNode`, and a formula in the list `everything` in `tests/MathLayout.spec.luau`, which checks it at seven text sizes from 1 to 100.
