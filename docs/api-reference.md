@@ -14,8 +14,17 @@ export type MeasureFallbackFn = MathLayout.MeasureFallbackFn
 export type RenderContext = MathRenderer.RenderContext
 export type RenderHandler = MathRenderer.RenderHandler
 
+export type Renderers = {
+	Text: RenderHandler?,
+	Rule: RenderHandler?,
+	Path: RenderHandler?,
+	Group: RenderHandler?,
+	Fallback: RenderHandler?,
+}
+
 export type RenderOptions = MathLayout.LayoutOptions & MathParser.ParseOptions & {
 	color: Color3?, -- black if omitted
+	renderers: Renderers?, -- for this formula only, instead of the registered ones
 }
 
 export type View = {
@@ -37,7 +46,8 @@ Parses `tex`, lays out the AST, renders the box tree into Roblox `GuiObject` ins
 - Never throws on malformed LaTeX; issues are returned in `view.errors`.
 - May yield whenever the default `TextService` measurer meets a text whose width isn't cached, and for longest while a font loads.
 - Snapshots `options.color` and active renderer handlers before layout begins.
-- Uses `options.measureFallback` if supplied; otherwise uses the measurer registered with `RhoTeX.registerRenderer("Fallback", ...)`, if any.
+- Draws each kind of box with its handler in `options.renderers` if supplied; otherwise with the one registered with `RhoTeX.registerRenderer`, or the built-in one.
+- Uses `options.measureFallback` if supplied; otherwise uses the measurer registered with `RhoTeX.registerRenderer("Fallback", ...)`, if any. That one isn't used together with `options.renderers.Fallback`.
 
 ### `RhoTeX.registerRenderer`
 
@@ -46,6 +56,7 @@ function RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure:
 ```
 
 Replaces the global renderer handler for `kind` across all subsequent `RhoTeX.render` calls.
+To change the look of one formula only, use `options.renderers`.
 
 - Pass `handler = nil` to restore the built-in handler (and clear the registered `Fallback` measurer when `kind == "Fallback"`).
 - Only `kind == "Fallback"` accepts `measure`; passing `measure` for any other kind raises `"Only Fallback accepts a measure function"`.

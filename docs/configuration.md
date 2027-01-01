@@ -21,6 +21,7 @@ So do infinite ones, except that `math.huge` switches off the limits `maxDepth` 
 | `maxTokens` | `number?` | `512` | Maximum tokens read from the source (each letter, number, command, brace, operator, or symbol counts as one). Remaining input is skipped and reported in `view.errors`. |
 | `measureText` | `MeasureFn?` | Built-in cached `TextService` measurer | Custom text measurement callback `(text, font, fontSize) -> { width, height }`. |
 | `measureFallback` | `MeasureFallbackFn?` | Registered `Fallback` measurer, if any | Per-call size override `(rawTex, fontSize) -> { width, ascent, descent }?` for `Fallback` boxes. Takes precedence over a measurer passed to `RhoTeX.registerRenderer`. |
+| `renderers` | `RhoTeX.Renderers?` | The handlers registered with `RhoTeX.registerRenderer`, or the built-in ones | Handlers that draw the boxes of this formula only, by kind: `Text`, `Rule`, `Path`, `Group`, `Fallback`. See [Custom renderers](custom-renderers.md). |
 
 ## Font specs and Creator Store fonts
 

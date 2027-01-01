@@ -12,8 +12,18 @@ export type MeasureFallbackFn = MathLayout.MeasureFallbackFn
 export type RenderContext = MathRenderer.RenderContext
 export type RenderHandler = MathRenderer.RenderHandler
 
+-- Handlers by the kind of box they draw.
+export type Renderers = {
+	Text: RenderHandler?,
+	Rule: RenderHandler?,
+	Path: RenderHandler?,
+	Group: RenderHandler?,
+	Fallback: RenderHandler?,
+}
+
 export type RenderOptions = MathLayout.LayoutOptions & MathParser.ParseOptions & {
 	color: Color3?, -- black if left out
+	renderers: Renderers?, -- for this formula only, instead of the registered ones
 }
 
 export type View = {
@@ -36,9 +46,17 @@ function RhoTeX.render(container: Instance, tex: string, options: RenderOptions?
 	-- Read before measuring, which can yield: a change made meanwhile is for later formulas.
 	local color = if options and options.color then options.color else Color3.new(0, 0, 0)
 	local handlers = MathRenderer.getHandlers()
+	local own = if options then options.renderers else nil
+	if own then
+		handlers = table.clone(handlers)
+		for kind, handler in pairs(own :: { [string]: RenderHandler }) do
+			handlers[kind] = handler
+		end
+	end
 	local result = MathParser.parse(tex, options)
 	local layoutOptions: MathLayout.LayoutOptions = options or {}
-	if fallbackMeasure and not layoutOptions.measureFallback then
+	-- A registered measure function belongs to the registered handler.
+	if fallbackMeasure and not layoutOptions.measureFallback and not (own and own.Fallback) then
 		layoutOptions = table.clone(layoutOptions)
 		layoutOptions.measureFallback = fallbackMeasure
 	end

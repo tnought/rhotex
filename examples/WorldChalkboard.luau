@@ -1,7 +1,7 @@
 --!strict
 -- 3D world rendering examples:
 -- 1. A classroom chalkboard Part using a SurfaceGui.
--- 2. An overhead BillboardGui label using a scoped "Text" renderer that adds UIStroke
+-- 2. An overhead BillboardGui label with a "Text" handler of its own that adds UIStroke
 --    so light formulas stay readable against 3D sky and lighting.
 
 local Workspace = game:GetService("Workspace")
@@ -11,9 +11,9 @@ local MathLayout = require("../src/MathLayout")
 
 local WorldChalkboard = {}
 
--- Runs `fn` with a "Text" renderer that outlines every glyph with UIStroke, then restores the default.
-local function withOutlinedText<T>(strokeColor: Color3, strokeThickness: number, fn: () -> T): T
-	RhoTeX.registerRenderer("Text", function(box, context)
+-- A "Text" handler that outlines every glyph with UIStroke. Passed in `options.renderers`, it's for that one formula.
+local function makeOutlinedText(strokeColor: Color3, strokeThickness: number): RhoTeX.RenderHandler
+	return function(box, context)
 		local payload = box.payload
 		local label = Instance.new("TextLabel")
 		label.Text = payload.text
@@ -35,14 +35,7 @@ local function withOutlinedText<T>(strokeColor: Color3, strokeThickness: number,
 		stroke.Parent = label
 
 		return label
-	end)
-
-	local ok, result = pcall(fn)
-	RhoTeX.registerRenderer("Text", nil)
-	if not ok then
-		error(result, 0)
 	end
-	return result
 end
 
 -- Creates an anchored chalkboard Part with formulas rendered onto its front SurfaceGui.
@@ -122,12 +115,11 @@ function WorldChalkboard.mountOverheadTag(
 	billboard.AlwaysOnTop = false
 	billboard.Parent = adornee
 
-	local view = withOutlinedText(Color3.fromRGB(16, 18, 24), 2, function()
-		return RhoTeX.render(billboard, tex, {
-			fontSize = 34,
-			color = Color3.fromRGB(255, 244, 186),
-		})
-	end)
+	local view = RhoTeX.render(billboard, tex, {
+		fontSize = 34,
+		color = Color3.fromRGB(255, 244, 186),
+		renderers = { Text = makeOutlinedText(Color3.fromRGB(16, 18, 24), 2) },
+	})
 	view.root.AnchorPoint = Vector2.new(0.5, 0.5)
 	view.root.Position = UDim2.fromScale(0.5, 0.5)
 

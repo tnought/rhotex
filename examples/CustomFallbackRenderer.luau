@@ -1,9 +1,10 @@
 --!strict
--- Custom "Fallback" rendering and measurement:
+-- Commands of your own, with a "Fallback" handler that draws them and a function that measures them:
 -- 1. Replaces a custom command (\coin) with a drawn badge (swap for ImageLabel + rbxassetid:// in production).
 -- 2. Draws a command with an argument (\key{E}) as a keycap, from the source in `box.payload.rawTex`.
--- 3. Demonstrates per-call `options.measureFallback` overriding the registered measurer.
--- 4. Restores the built-in handler via `RhoTeX.registerRenderer("Fallback", nil)`.
+-- 3. Gives the badge another size in one formula.
+-- The cards pass both in the options of each formula. To have the commands in every formula of your game, call
+-- CustomFallbackRenderer.register() once when it starts.
 
 local MathLayout = require("../src/MathLayout")
 local RhoTeX = require("../src")
@@ -95,10 +96,6 @@ function CustomFallbackRenderer.register()
 	RhoTeX.registerRenderer("Fallback", renderFallbackBadge, measureFallbackBadge)
 end
 
-function CustomFallbackRenderer.unregister()
-	RhoTeX.registerRenderer("Fallback", nil)
-end
-
 function CustomFallbackRenderer.mount(container: Instance): () -> ()
 	local root = Instance.new("ScrollingFrame")
 	root.Name = "CustomFallbackExample"
@@ -161,44 +158,47 @@ function CustomFallbackRenderer.mount(container: Instance): () -> ()
 		table.insert(views, view)
 	end
 
-	CustomFallbackRenderer.register()
-	local ok, err = pcall(function()
-		addCard(1, "Custom command \\coin with registered Fallback handler + measure", function(stage)
+	local renderers: RhoTeX.Renderers = { Fallback = renderFallbackBadge }
+
+	addCard(
+		1,
+		"A command of your own, \\coin: a Fallback handler and a function that measures it",
+		function(stage)
 			return RhoTeX.render(stage, [[5\,\coin + 3\,\coin = 8\,\coin]], {
 				fontSize = 32,
 				color = ink,
+				renderers = renderers,
+				measureFallback = measureFallbackBadge,
 			})
-		end)
+		end
+	)
 
-		addCard(2, "Command with an argument, read from box.payload.rawTex (\\key{E})", function(stage)
-			return RhoTeX.render(stage, [[\text{Hold }\key{E}\text{ for }0.5\;\mathrm{s}]], {
-				fontSize = 32,
-				color = ink,
-			})
-		end)
-
-		addCard(3, "Per-call options.measureFallback overriding registered coin width", function(stage)
-			return RhoTeX.render(stage, [[1\,\coin = 100\;\mathrm{pts}]], {
-				fontSize = 32,
-				color = ink,
-				measureFallback = function(rawTex: string, fontSize: number): MathLayout.FallbackMetrics?
-					if rawTex ~= "\\coin" then
-						return nil
-					end
-					-- Draw a wider medallion for this single call only.
-					return {
-						width = math.round(fontSize * 1.35),
-						ascent = math.round(fontSize * 0.8),
-						descent = math.round(fontSize * 0.2),
-					}
-				end,
-			})
-		end)
+	addCard(2, "A command with an argument, read from box.payload.rawTex: \\key{E}", function(stage)
+		return RhoTeX.render(stage, [[\text{Hold }\key{E}\text{ for }0.5\;\mathrm{s}]], {
+			fontSize = 32,
+			color = ink,
+			renderers = renderers,
+			measureFallback = measureFallbackBadge,
+		})
 	end)
-	CustomFallbackRenderer.unregister()
-	if not ok then
-		error(err, 0)
-	end
+
+	addCard(3, "The same handler with another options.measureFallback: a wider coin", function(stage)
+		return RhoTeX.render(stage, [[1\,\coin = 100\;\mathrm{pts}]], {
+			fontSize = 32,
+			color = ink,
+			renderers = renderers,
+			measureFallback = function(rawTex: string, fontSize: number): MathLayout.FallbackMetrics?
+				if rawTex ~= "\\coin" then
+					return nil
+				end
+				return {
+					width = math.round(fontSize * 1.35),
+					ascent = math.round(fontSize * 0.8),
+					descent = math.round(fontSize * 0.2),
+				}
+			end,
+		})
+	end)
 
 	return function()
 		for _, view in ipairs(views) do

@@ -1,7 +1,7 @@
 --!strict
 -- Compares the default fonts with Merriweather's old-style digits and with Source Sans Pro,
 -- shows Creator Store Font.fromId FontSpec construction, and styles fraction bars
--- with a scoped custom "Rule" renderer.
+-- with a "Rule" handler for one formula.
 
 local RhoTeX = require("../src")
 local MathLayout = require("../src/MathLayout")
@@ -32,10 +32,10 @@ function TypographyAndRules.makeCreatorStoreFont(
 	}
 end
 
--- Runs `fn` with a rounded accent-colored fraction bar ("Rule") handler, then always
--- restores the built-in handler even if `fn` errors.
-function TypographyAndRules.withStyledFractionBar<T>(accentColor: Color3, fn: () -> T): T
-	RhoTeX.registerRenderer("Rule", function()
+-- A "Rule" handler that draws rounded fraction bars in a color of their own. Passed in `options.renderers`, it's for
+-- that one formula.
+function TypographyAndRules.makeFractionBar(accentColor: Color3): RhoTeX.RenderHandler
+	return function()
 		local bar = Instance.new("Frame")
 		bar.BackgroundColor3 = accentColor
 		bar.BackgroundTransparency = 0
@@ -46,14 +46,7 @@ function TypographyAndRules.withStyledFractionBar<T>(accentColor: Color3, fn: ()
 		corner.Parent = bar
 
 		return bar
-	end)
-
-	local ok, result = pcall(fn)
-	RhoTeX.registerRenderer("Rule", nil)
-	if not ok then
-		error(result, 0)
 	end
-	return result
 end
 
 function TypographyAndRules.mount(container: Instance): () -> ()
@@ -143,15 +136,14 @@ function TypographyAndRules.mount(container: Instance): () -> ()
 	end)
 
 	addCard(4, "Compact scales (fracScale = 0.72, scriptScale = 0.62) + rounded cyan Rule", function(stage)
-		return TypographyAndRules.withStyledFractionBar(Color3.fromRGB(76, 196, 255), function()
-			return RhoTeX.render(stage, [[D_{\mathrm{net}} = D_{\mathrm{raw}} \cdot \frac{100}{100 + A}]], {
-				fontSize = 32,
-				color = ink,
-				fonts = TypographyAndRules.makeSourceSansFonts(),
-				fracScale = 0.72,
-				scriptScale = 0.62,
-			})
-		end)
+		return RhoTeX.render(stage, [[D_{\mathrm{net}} = D_{\mathrm{raw}} \cdot \frac{100}{100 + A}]], {
+			fontSize = 32,
+			color = ink,
+			fonts = TypographyAndRules.makeSourceSansFonts(),
+			fracScale = 0.72,
+			scriptScale = 0.62,
+			renderers = { Rule = TypographyAndRules.makeFractionBar(Color3.fromRGB(76, 196, 255)) },
+		})
 	end)
 
 	return function()

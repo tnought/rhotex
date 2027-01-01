@@ -212,7 +212,7 @@ Keep the group as small as the formula, and use one only where something fades: 
   	RhoTeX.render(Instance.new("Folder"), [[\text{a} a]]):unmount()
   end)
   ```
-- **Snapshot isolation across yields:** `RhoTeX.render` reads `options.color` and snapshots the active renderer registry before layout begins, so any `RhoTeX.registerRenderer` call made while a render is yielding affects only subsequent `render` calls.
+- **Snapshot isolation across yields:** `RhoTeX.render` reads `options.color` and snapshots the active renderer registry before layout begins, so any `RhoTeX.registerRenderer` call made while a render is yielding affects only subsequent `render` calls. To change the look of one formula only, use `options.renderers`.
 - **Server scripts:** `RhoTeX.render` also runs in server scripts. Players see everything it draws there, roots and tall brackets included. If `TextService:GetTextBoundsAsync()` cannot measure text on the server, the default measurer falls back to estimated glyph widths (`math.ceil(utf8Len * fontSize * 55 / 100)` pixels wide by `fontSize` pixels tall) without caching the failed estimate.
 - **AutoLocalize:** Built-in text labels set `AutoLocalize = false` so Roblox does not collect single math symbols into the experience's localization table.
 

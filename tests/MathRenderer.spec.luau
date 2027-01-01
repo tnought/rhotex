@@ -360,6 +360,56 @@ runTest("a nil Fallback handler discards even a supplied measure", function()
 	end)
 end)
 
+local function button(): GuiObject
+	return Instance.new("TextButton")
+end
+
+runTest("renderers: handlers for one formula leave the registered ones alone", function()
+	withRegistration("Rule", function()
+		local container = Instance.new("Frame")
+		RhoTeX.registerRenderer("Rule", image)
+		local own: RhoTeX.RenderOptions = { measureText = fakeMeasure, renderers = { Rule = button } }
+		table.freeze(own)
+		for _, case in ipairs({ { own, "TextButton" }, { options, "ImageLabel" } } :: { { any } }) do
+			local objects = RhoTeX.render(container, "\\frac{a}{b}", case[1]).root:GetChildren()
+			assertEq(objects[2].ClassName, case[2], "bar")
+			assertEq(objects[1].ClassName, "TextLabel", "other kinds")
+		end
+	end)
+end)
+
+runTest("renderers: a formula drawn while another one waits for its font isn't affected", function()
+	local container = Instance.new("Frame")
+	local rendering = coroutine.create(function()
+		RhoTeX.render(container, "x", {
+			measureText = function(text: string, font: MathLayout.FontSpec, size: number)
+				coroutine.yield()
+				return fakeMeasure(text, font, size)
+			end,
+			renderers = { Text = image },
+		})
+	end)
+	assertTrue(coroutine.resume(rendering), "start")
+	local other = RhoTeX.render(container, "y", options)
+	assertTrue(coroutine.resume(rendering), "finish")
+	assertEq(other.root.ClassName, "TextLabel", "other formula")
+	assertEq(container:GetChildren()[2].ClassName, "ImageLabel", "waiting formula")
+end)
+
+runTest("renderers: a Fallback handler doesn't get the size of the registered one", function()
+	withRegistration("Fallback", function()
+		RhoTeX.registerRenderer("Fallback", image, measure)
+		local own: RhoTeX.RenderOptions = { measureText = fakeMeasure, renderers = { Fallback = button } }
+		local view = RhoTeX.render(Instance.new("Frame"), raw, own)
+		assertEq(view.root.ClassName, "TextButton", "its drawing")
+		checkTextSize(view.box)
+		own.measureFallback = function()
+			return { width = 42, ascent = 21, descent = 4 }
+		end
+		assertEq(RhoTeX.render(Instance.new("Frame"), raw, own).box.width, 42, "its own size")
+	end)
+end)
+
 local function makeBox(kind: string): Box
 	-- Layout's BoxKind union only lists the built-in kinds.
 	return { kind = kind :: any, x = 3, y = 5, width = 12, ascent = 8, descent = 4, payload = {} }

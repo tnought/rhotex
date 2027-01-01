@@ -24,9 +24,9 @@ To live-sync edits instead of rebuilding, run `rojo serve examples.project.json`
 | [`examples/FitFormula.luau`](../examples/FitFormula.luau) | A helper that centers a formula in its frame and shrinks it while the frame is too small, as on a phone; the gallery, the game screens, the reactive card and the player board use it |
 | [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau) | Replacing formulas with `view:unmount()`, fitting wide and tall ones into the card, and displaying `view.errors` |
 | [`examples/InlineBaseline.luau`](../examples/InlineBaseline.luau) | Aligning a formula inline with a `TextLabel` via `view.box.ascent` and an optional baseline guide line |
-| [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) | The default fonts compared with Merriweather's old-style digits (`fonts.digit`) and with Source Sans Pro, `Font.fromId`, custom scales, and a rounded `"Rule"` handler |
-| [`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) | Commands of your own: a `\coin` badge, and `\key{E}` as a keycap with its argument read from `box.payload.rawTex`, with `measure` and per-call `options.measureFallback` |
-| [`examples/WorldChalkboard.luau`](../examples/WorldChalkboard.luau) | Mounting the quadratic formula and the derivative on a `Part` `SurfaceGui` chalkboard, and a `BillboardGui` with a scoped `UIStroke` `"Text"` renderer |
+| [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) | The default fonts compared with Merriweather's old-style digits (`fonts.digit`) and with Source Sans Pro, `Font.fromId`, custom scales, and a rounded `"Rule"` handler for one formula |
+| [`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) | Commands of your own: a `\coin` badge, and `\key{E}` as a keycap with its argument read from `box.payload.rawTex`, for some formulas (`options.renderers` and `options.measureFallback`) or for the whole game |
+| [`examples/WorldChalkboard.luau`](../examples/WorldChalkboard.luau) | Mounting the quadratic formula and the derivative on a `Part` `SurfaceGui` chalkboard, and a `BillboardGui` whose own `"Text"` handler outlines the text with `UIStroke` |
 | [`examples/PlayerFormulaBoardServer.luau`](../examples/PlayerFormulaBoardServer.luau) | Server-side `TextService:FilterStringAsync()` (raw TeX + drawn text) and 60-second per-player rate limiting |
 | [`examples/PlayerFormulaBoardClient.luau`](../examples/PlayerFormulaBoardClient.luau) | Client companion: local preview with `view.errors`, 60-second cooldown UI, and `ShowFormula` board updates, with large formulas shrunk to fit |
 | [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau) | Checking a formula before anyone sees it, without creating UI: `MathParser.parse` for errors, and an offline `MathLayout.layout` for fallbacks and the size |
@@ -74,13 +74,34 @@ Full interactive version: [`examples/ReactiveFormulaCard.luau`](../examples/Reac
 ## Recipe 2: 3D chalkboard (`SurfaceGui`) and outlined overhead tag (`BillboardGui`)
 
 `RhoTeX.render` accepts any `Instance` container, including a `SurfaceGui` on a world `Part` or a `BillboardGui` above a character or NPC.
-For bright 3D scenes, register a scoped `"Text"` renderer that attaches a `UIStroke`, then restore the built-in handler with `pcall` cleanup:
+For bright 3D scenes, pass a `"Text"` handler in `options.renderers` that adds a `UIStroke`.
+It's for this one formula, and all others keep their look:
 
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RhoTeX = require(ReplicatedStorage.RhoTeX)
 local MathLayout = require(ReplicatedStorage.RhoTeX.MathLayout)
+
+local function drawOutlinedText(box: RhoTeX.Box, context: RhoTeX.RenderContext): GuiObject
+	local label = Instance.new("TextLabel")
+	label.Text = box.payload.text
+	label.FontFace = MathLayout.resolveFontFace(box.payload.font)
+	label.TextSize = box.payload.fontSize
+	label.TextColor3 = context.color
+	label.BackgroundTransparency = 1
+	label.BorderSizePixel = 0
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextYAlignment = Enum.TextYAlignment.Top
+	label.RichText = false
+	label.AutoLocalize = false
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(16, 18, 24)
+	stroke.Thickness = 2
+	stroke.Parent = label
+	return label
+end
 
 local function mountOutlinedBillboard(adornee: BasePart, tex: string): RhoTeX.View
 	local billboard = Instance.new("BillboardGui")
@@ -90,40 +111,14 @@ local function mountOutlinedBillboard(adornee: BasePart, tex: string): RhoTeX.Vi
 	billboard.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	billboard.Parent = adornee
 
-	RhoTeX.registerRenderer("Text", function(box, context)
-		local label = Instance.new("TextLabel")
-		label.Text = box.payload.text
-		label.FontFace = MathLayout.resolveFontFace(box.payload.font)
-		label.TextSize = box.payload.fontSize
-		label.TextColor3 = context.color
-		label.BackgroundTransparency = 1
-		label.BorderSizePixel = 0
-		label.TextXAlignment = Enum.TextXAlignment.Left
-		label.TextYAlignment = Enum.TextYAlignment.Top
-		label.RichText = false
-		label.AutoLocalize = false
-
-		local stroke = Instance.new("UIStroke")
-		stroke.Color = Color3.fromRGB(16, 18, 24)
-		stroke.Thickness = 2
-		stroke.Parent = label
-		return label
-	end)
-
-	local ok, viewOrErr = pcall(function()
-		return RhoTeX.render(billboard, tex, {
-			fontSize = 34,
-			color = Color3.fromRGB(255, 244, 186),
-		})
-	end)
-	RhoTeX.registerRenderer("Text", nil)
-	if not ok then
-		error(viewOrErr, 0)
-	end
-
-	viewOrErr.root.AnchorPoint = Vector2.new(0.5, 0.5)
-	viewOrErr.root.Position = UDim2.fromScale(0.5, 0.5)
-	return viewOrErr
+	local view = RhoTeX.render(billboard, tex, {
+		fontSize = 34,
+		color = Color3.fromRGB(255, 244, 186),
+		renderers = { Text = drawOutlinedText },
+	})
+	view.root.AnchorPoint = Vector2.new(0.5, 0.5)
+	view.root.Position = UDim2.fromScale(0.5, 0.5)
+	return view
 end
 ```
 
@@ -182,13 +177,14 @@ Full version with toggleable baseline guide: [`examples/InlineBaseline.luau`](..
 
 ## Recipe 4: Fonts for digits, Creator Store fonts, and styled fraction bars
 
-See [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) for a side-by-side comparison of the default fonts, `fonts.digit` with Merriweather's old-style digits, and Source Sans Pro, a `Font.fromId` helper for Creator Store fonts, compact `fracScale`/`scriptScale` settings, and a scoped `"Rule"` renderer adding `UICorner` and an accent color to fraction bars.
+See [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) for a side-by-side comparison of the default fonts, `fonts.digit` with Merriweather's old-style digits, and Source Sans Pro, a `Font.fromId` helper for Creator Store fonts, compact `fracScale`/`scriptScale` settings, and a `"Rule"` handler for one formula that gives its fraction bars round ends and a color of their own.
 See also [Configuration](configuration.md) and [Custom renderers](custom-renderers.md).
 
 ## Recipe 5: Commands of your own
 
 A command that RhoTeX doesn't know reaches the `"Fallback"` handler with its source in `box.payload.rawTex`, including any `{...}` right after it.
-So a command you make up can have an argument, like `\key{E}` for a keycap:
+So a command you make up can have an argument, like `\key{E}` for a keycap.
+Run this once when your game starts, and every formula drawn after that can use it:
 
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -223,7 +219,8 @@ end, function(rawTex, fontSize)
 end)
 ```
 
-[`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) also draws `\coin` as a badge, sets another size for one render call with `options.measureFallback`, and restores the built-in handler when it's done.
+[`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) also draws `\coin` as a badge.
+It passes the handler in `options.renderers` instead, so that only its own formulas have these commands, and draws a wider coin in one of them with another `options.measureFallback`.
 
 ## Recipe 6: Complete player formula board (client + server)
 

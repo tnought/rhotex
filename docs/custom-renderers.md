@@ -1,8 +1,24 @@
 # Custom renderers
 
-`RhoTeX.registerRenderer(kind, handler, measure)` lets you replace how RhoTeX draws any kind of layout box without modifying the parser or layout engine.
+RhoTeX draws every kind of layout box with a handler of its own.
+You can replace any of them without modifying the parser or layout engine, for one formula or for your whole game.
 
-## Registering a handler
+## Handlers for one formula
+
+Pass them in `options.renderers`, by the kind of box they draw:
+
+```luau
+RhoTeX.render(container, tex, { renderers = { Rule = drawRule, Text = drawText } })
+```
+
+They replace the registered handlers for this formula only, so nothing has to be put back afterwards.
+A `"Fallback"` handler goes together with `options.measureFallback`, which gives the size of its drawing.
+Without that, the drawing gets the size of the source text, even if your game has registered a `measure` function.
+
+Use this for a look that only some formulas have.
+For commands of your own that should work everywhere, register a handler once when your game starts.
+
+## Handlers for the whole game
 
 ```luau
 RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure: MeasureFallbackFn?)
@@ -15,6 +31,7 @@ RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure: MeasureF
   - `"Path"` is every other shape: root signs, the other tall brackets, the tall slash, `⟨ ⟩` at any size, and the ring of `\oint`.
 - **Reserved kind:** `MathLayout.BoxKind` also has `"SliceGlyph"`. Layout doesn't emit it, and there is no built-in handler for it.
 - **One active handler per kind:** Registering a new handler replaces the previous one globally for all future `RhoTeX.render` calls.
+  - Don't register a handler for one formula and remove it again afterwards. `RhoTeX.render` can wait for a font, and every formula drawn meanwhile would get the handler too. Use `options.renderers` instead.
 - **Yield-safe snapshotting:** `RhoTeX.render` snapshots the active handlers before layout begins, so registering a handler while another render is yielding on font loading only affects later `render` calls.
 - **Handler contract:** `handler(box, context)` receives the laid-out `Box` and `context` (`{ color: Color3, renderBox: (box: Box) -> GuiObject }`), and returns a `GuiObject` or `nil`.
   - RhoTeX overwrites `Position = UDim2.fromOffset(box.x, box.y)` and `Size = UDim2.fromOffset(box.width, box.ascent + box.descent)` on the returned `GuiObject`.
@@ -80,36 +97,32 @@ RhoTeX.render(gui, [[5\coin + 3\coin = 8\coin]])
 
 See [`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) for a self-contained runnable version (no uploaded asset required) that also draws `\key{E}` as a keycap, with the argument read from `box.payload.rawTex`, and overrides dimensions for one call with `options.measureFallback`.
 
-## Example: styling `"Rule"` fraction bars and restoring defaults
-
-Because `RhoTeX.registerRenderer` updates a global handler table, wrap temporary overrides in `pcall` and reset with `RhoTeX.registerRenderer(kind, nil)` so other formulas keep the default appearance:
+## Example: fraction bars in a color of their own
 
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RhoTeX = require(ReplicatedStorage.RhoTeX)
 
-local function renderAccentFraction(container: Instance, tex: string, accent: Color3): RhoTeX.View
-	RhoTeX.registerRenderer("Rule", function()
+local function makeRule(color: Color3): RhoTeX.RenderHandler
+	return function()
 		local bar = Instance.new("Frame")
-		bar.BackgroundColor3 = accent
-		bar.BackgroundTransparency = 0
+		bar.BackgroundColor3 = color
 		bar.BorderSizePixel = 0
 
 		local corner = Instance.new("UICorner")
 		corner.CornerRadius = UDim.new(0.5, 0)
 		corner.Parent = bar
 		return bar
-	end)
-
-	local ok, viewOrErr = pcall(function()
-		return RhoTeX.render(container, tex, { fontSize = 32, color = Color3.new(1, 1, 1) })
-	end)
-	RhoTeX.registerRenderer("Rule", nil)
-	if not ok then
-		error(viewOrErr, 0)
 	end
-	return viewOrErr
+end
+
+local function renderAccentFraction(container: Instance, tex: string, accent: Color3): RhoTeX.View
+	return RhoTeX.render(container, tex, {
+		fontSize = 32,
+		color = Color3.new(1, 1, 1),
+		renderers = { Rule = makeRule(accent) },
+	})
 end
 ```
 
@@ -127,8 +140,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RhoTeX = require(ReplicatedStorage.RhoTeX)
 local MathLayout = require(ReplicatedStorage.RhoTeX.MathLayout)
 
-local function registerOutlinedText(strokeColor: Color3, thickness: number)
-	RhoTeX.registerRenderer("Text", function(box, context)
+local function makeOutlinedText(strokeColor: Color3, thickness: number): RhoTeX.RenderHandler
+	return function(box, context)
 		local label = Instance.new("TextLabel")
 		label.Text = box.payload.text
 		label.FontFace = MathLayout.resolveFontFace(box.payload.font)
@@ -146,9 +159,11 @@ local function registerOutlinedText(strokeColor: Color3, thickness: number)
 		stroke.Thickness = thickness
 		stroke.Parent = label
 		return label
-	end)
+	end
 end
 ```
+
+Pass it as `renderers = { Text = makeOutlinedText(Color3.new(0, 0, 0), 2) }`.
 
 `UIStroke` outlines text only.
 Roots, tall brackets and fraction bars are shapes, so give them an outline of their own through `"Path"` and `"Rule"` handlers if a formula has any.
