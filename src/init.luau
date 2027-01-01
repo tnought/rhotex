@@ -98,7 +98,9 @@ function RhoTeX.render(container: Instance, tex: string, options: RenderOptions?
 		end
 	end
 	local layoutOptions = options
-	if isOnBoard(container) and not (options and options.lineThickness) then
+	local thickness = if options then options.lineThickness else nil
+	-- NaN and infinite count as left out, as they do in MathLayout.
+	if isOnBoard(container) and not (thickness and math.abs(thickness) < math.huge) then
 		local onBoard: RenderOptions = if options then table.clone(options) else {}
 		onBoard.lineThickness = BOARD_LINE_THICKNESS
 		layoutOptions = onBoard

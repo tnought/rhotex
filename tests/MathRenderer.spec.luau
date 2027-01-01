@@ -342,12 +342,17 @@ runTest("a formula on a board gets thicker lines, unless the caller chose them",
 	local plain: RhoTeX.RenderOptions = { measureText = fakeMeasure, fontSize = 64 }
 	local chosen = table.clone(plain)
 	chosen.lineThickness = 0.1
+	local notANumber, infinite = table.clone(plain), table.clone(plain)
+	notANumber.lineThickness = 0 / 0
+	infinite.lineThickness = math.huge
 	table.freeze(plain)
 	for _, case in
 		{
 			{ surface, plain, 4 },
 			{ inside, plain, 4 },
 			{ inside, chosen, 6 },
+			{ inside, notANumber, 4 },
+			{ inside, infinite, 4 },
 			{ Instance.new("ScreenGui"), plain, 2 },
 			{ Instance.new("BillboardGui"), plain, 2 },
 			{ Instance.new("Frame"), plain, 2 },
