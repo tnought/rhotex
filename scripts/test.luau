@@ -25,8 +25,8 @@ local ROBLOX_GLOBALS: { [string]: any } = {
 }
 
 -- Lune has Path2D without its points, and UI objects without their signals and their size on screen. These stand in
--- for them, so the renderer's spec can read the points back. What happens when a size changes can only be seen in
--- Studio.
+-- for them, so that the renderer's spec can read the points back and say how large an object is on screen. What Roblox
+-- draws then can only be seen in Studio.
 ROBLOX_GLOBALS.Path2DControlPoint = {
 	new = function(position: any, leftTangent: any, rightTangent: any): any
 		return { Position = position, LeftTangent = leftTangent, RightTangent = rightTangent }
@@ -45,8 +45,25 @@ roblox.implementMethod("Path2D", "GetControlPoints", function(path: any): { any 
 	end
 	return {}
 end)
-roblox.implementMethod("Frame", "GetPropertyChangedSignal", function(): any
-	return { Connect = function() end }
+local connected: { { object: any, property: string, run: () -> () } } = {}
+roblox.implementMethod("GuiObject", "GetPropertyChangedSignal", function(object: any, property: string): any
+	return {
+		Connect = function(_signal: any, run: () -> ())
+			table.insert(connected, { object = object, property = property, run = run })
+		end,
+	}
+end)
+-- Roblox has no such method: there, only the screen sets this size.
+roblox.implementMethod("GuiObject", "SetAbsoluteSize", function(object: any, size: any)
+	object.AbsoluteSize = size
+	for _, connection in connected do
+		if connection.object == object and connection.property == "AbsoluteSize" then
+			connection.run()
+		end
+	end
+end)
+roblox.implementMethod("RunService", "IsStudio", function(): boolean
+	return false
 end)
 for _, class in { "Frame", "TextLabel" } do
 	roblox.implementProperty(class, "Destroying", function(): any

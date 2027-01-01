@@ -263,6 +263,55 @@ runTest("a drawn line in the world is a pixel wider than asked", function()
 	assertTrue(thicknessFor(1, true) <= 0.1, "one pixel")
 end)
 
+-- Only the stand-ins outside Studio let a spec say how large an object is on screen.
+if not game:GetService("RunService"):IsStudio() then
+	local function resize(object: Instance, width: number, height: number)
+		(object :: any):SetAbsoluteSize(Vector2.new(width, height))
+	end
+
+	runTest("a rule that is thinner than a pixel on screen is drawn a whole pixel thick", function()
+		local view = RhoTeX.render(Instance.new("Frame"), "\\frac12", options)
+		local rule = view.root:GetChildren()[2]
+		local line = rule:GetChildren()[1] :: Frame
+		resize(rule, 40, 0.5)
+		assertEq(line.Size, UDim2.fromScale(1, 2), "half a pixel high")
+		resize(rule, 0.25, 40)
+		assertEq(line.Size, UDim2.fromScale(4, 1), "a quarter of a pixel wide")
+		resize(rule, 0, 0)
+		assertEq(line.Size, UDim2.fromScale(4, 1), "not on screen")
+		resize(rule, 40, 3)
+		assertEq(line.Size, UDim2.fromScale(1, 1), "thick enough")
+	end)
+
+	runTest(
+		"a drawn line follows its size on screen down to one pixel, in the world and out of it",
+		function()
+			for _, case in
+				{
+					{ Instance.new("ScreenGui"), 5, 1.032 },
+					{ Instance.new("SurfaceGui"), 3.5, 0.05 },
+					{ Instance.new("BillboardGui"), 3.5, 0.05 },
+				} :: { { any } }
+			do
+				local view = RhoTeX.render(case[1], "\\sqrt{x}", options)
+				local sign = childrenOf(view.box)[1]
+				local frame = view.root:GetChildren()[1]
+				local path = frame:GetChildren()[1] :: Path2D
+				local function checkThickness(pixels: number, thickness: number)
+					local scale = pixels / sign.payload.lines[1].thickness
+					resize(frame, sign.width * scale, (sign.ascent + sign.descent) * scale)
+					local label = `{pixels} pixels in a {case[1].ClassName}`
+					assertTrue(math.abs(path.Thickness - thickness) < 0.001, label .. ": " .. path.Thickness)
+				end
+				checkThickness(0.2, case[3])
+				checkThickness(4.5, case[2])
+				resize(frame, 0, 0)
+				assertTrue(math.abs(path.Thickness - case[2]) < 0.001, "not on screen")
+			end
+		end
+	)
+end
+
 -- At size 64, lines are 2 pixels thick on a screen and 4 on a board.
 runTest("a formula on a board gets thicker lines, unless the caller chose them", function()
 	local surface = Instance.new("SurfaceGui")
