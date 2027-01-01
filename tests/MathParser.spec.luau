@@ -32,8 +32,12 @@ end
 
 -- The tree as text: /x/ is italic, [a b] a row, (a)/(b) a fraction and <a> a fallback.
 local function show(node: MathParser.AstNode): string
+	local function scripts(sup: MathParser.AstNode?, sub: MathParser.AstNode?): string
+		return (if sup then "^" .. show(sup) else "") .. (if sub then "_" .. show(sub) else "")
+	end
 	if node.kind == "Glyph" then
-		return if node.style == "italic" then "/" .. node.text .. "/" else node.text
+		local limits = if node.limits then ":" .. node.limits else ""
+		return if node.style == "italic" then "/" .. node.text .. "/" else node.text .. limits
 	elseif node.kind == "Row" then
 		local parts: { string } = {}
 		for _, child in ipairs(node.children) do
@@ -43,9 +47,12 @@ local function show(node: MathParser.AstNode): string
 	elseif node.kind == "Frac" then
 		return "(" .. show(node.num) .. ")/(" .. show(node.den) .. ")"
 	elseif node.kind == "Script" then
-		local sup = if node.sup then "^" .. show(node.sup) else ""
-		local sub = if node.sub then "_" .. show(node.sub) else ""
-		return show(node.base) .. sup .. sub
+		return show(node.base) .. scripts(node.sup, node.sub)
+	elseif node.kind == "BigOp" then
+		local limits = if node.limits then ":" .. node.limits else ""
+		return node.symbol .. limits .. scripts(node.upper, node.lower)
+	elseif node.kind == "Style" then
+		return node.style
 	elseif node.kind == "Delim" then
 		local parts = { "⟦" .. node.left, show(node.body) }
 		for _, part in ipairs(node.rest or {}) do
@@ -193,7 +200,7 @@ runTest("valid: \\mathrm makes letters upright and reads the rest as math", func
 	checkTree("\\mathrm{x^\\mu}", "x^μ", 0)
 	checkTree("\\mathrm{x^ab}", "[x^a b]", 0)
 	checkTree("\\mathrm{\\frac{kg}{m^{ab}}}", "(kg)/(m^ab)", 0)
-	checkTree("\\int f\\mathrm dx", "[BigOp /f/ d /x/]", 0)
+	checkTree("\\int f\\mathrm dx", "[∫ /f/ d /x/]", 0)
 	checkTree("\\mathrm{\\mathrm{a}b}c", "[[a b] /c/]", 0)
 end)
 
@@ -254,7 +261,7 @@ local commandLists: { [string]: MathParser.GlyphStyle } = {
 	["lbrace { rbrace } lbrack [ rbrack ] vert | Vert ‖"] = "normal",
 	["sin sin cos cos tan tan cot cot sec sec csc csc arcsin arcsin arccos arccos arctan arctan"] = "op",
 	["sinh sinh cosh cosh tanh tanh log log ln ln exp exp lim lim det det max max min min"] = "op",
-	["gcd gcd mod mod"] = "op",
+	["gcd gcd mod mod bmod mod sup sup inf inf arg arg deg deg dim dim hom hom ker ker Pr Pr"] = "op",
 }
 for list, style in commandLists do
 	for name, character in string.gmatch(list, "(%S+) (%S+)") do
@@ -359,8 +366,8 @@ runTest("valid: \\middle splits what is between \\left and \\right", function()
 end)
 
 runTest("malformed: a missing or unknown bracket", function()
-	checkTree("{\\left} + y", "[⟦ [] ⟧ + /y/]", 2)
-	checkTree("{\\big} + y", "[ord*1.2 + /y/]", 1)
+	checkTree("{\\left} + y", "[[⟦ [] ⟧] + /y/]", 2)
+	checkTree("{\\big} + y", "[[ord*1.2] + /y/]", 1)
 	checkTree("\\left( a \\right", "⟦( /a/ ⟧", 1)
 	checkTree("\\left\\foo a \\right)", "⟦ /a/ )⟧", 1)
 	checkTree("\\left x \\right)", "⟦ [] )⟧", 1)
@@ -376,6 +383,56 @@ runTest("malformed: \\middle without \\left", function()
 	checkTree("a \\middle| b", "/a/", 1)
 	checkTree("x^\\middle", "/x/^", 2)
 	checkTree("\\left( {a \\middle| b} \\right)", "⟦( /a/ ¦| /b/ ⟧", 3)
+end)
+
+runTest("commands: names that take their subscript below them", function()
+	for name in string.gmatch("lim max min sup inf det gcd Pr", "%a+") do
+		checkTree("\\" .. name .. "_x", name .. ":auto_/x/", 0)
+	end
+	checkTree("\\limsup_x \\liminf", "[lim sup:auto_/x/ lim inf:auto]", 0)
+	checkTree("\\operatorname*{arg\\,max}_x", "arg max:auto_/x/", 0)
+	checkTree("\\operatorname{arg}_x \\sin_x", "[arg_/x/ sin_/x/]", 0)
+	checkTree("\\text*{a}", "[ * /a/]", 1)
+end)
+
+runTest("commands: \\limits and \\nolimits choose where an operator's scripts go", function()
+	checkTree("\\sum\\limits_i^n", "∑:always^/n/_/i/", 0)
+	checkTree("\\sum_i\\nolimits^n", "∑:never^/n/_/i/", 0)
+	checkTree("\\int\\limits_0^1 x", "[∫:always^1_0 /x/]", 0)
+	checkTree("\\lim\\nolimits_x", "lim:never_/x/", 0)
+	checkTree("\\sin\\limits_x", "sin:always_/x/", 0)
+	checkTree("\\sum\\nolimits\\limits", "∑:always", 0)
+	checkTree("x\\limits_2", "[/x/ []_2]", 1)
+	checkTree("\\nolimits x", "[[] /x/]", 1)
+end)
+
+runTest("commands: \\displaystyle and \\textstyle mark the rest of their row", function()
+	checkTree("\\textstyle x", "[text /x/]", 0)
+	checkTree("\\frac{\\displaystyle x}{2}", "([display /x/])/(2)", 0)
+	checkTree("{\\displaystyle} x", "[display /x/]", 0)
+end)
+
+runTest("valid: a big operator is the same typed or as a command", function()
+	local operators: { [string]: string } = {
+		sum = "∑",
+		prod = "∏",
+		int = "∫",
+		iint = "∬",
+		iiint = "∭",
+		oint = "∮",
+		bigcup = "⋃",
+		bigcap = "⋂",
+	}
+	for name, symbol in operators do
+		checkTree("\\" .. name .. "_1^2 x", "[" .. symbol .. "^2_1 /x/]", 0)
+		checkTree(symbol .. "_1^2 x", "[" .. symbol .. "^2_1 /x/]", 0)
+	end
+end)
+
+runTest("valid: braces end an operator, so a script after them is not one of its limits", function()
+	checkTree("{\\sum_i x}^2", "[∑_/i/ /x/]^2", 0)
+	checkTree("{\\sum_i^n}^2", "[∑^/n/_/i/]^2", 0)
+	checkTree("{\\bigl(} {\\left(x\\right)}", "[[open(*1.2] [⟦( /x/ )⟧]]", 0)
 end)
 
 runTest("malformed: trailing backslash", function()
@@ -599,7 +656,7 @@ end)
 
 runTest("safety: the default limits stop endless input", function()
 	local pieces = { "{", "x^{", "\\frac{", "\\left(", "\\sqrt", "\\mathrm", "\\begin{pmatrix}", "x" }
-	for _, piece in { "\\left(\\middle|", "\\middle|", "\\left" } do
+	for _, piece in { "\\left(\\middle|", "\\middle|", "\\left", "\\sum_{", "\\limits", "\\textstyle{" } do
 		table.insert(pieces, piece)
 	end
 	for _, piece in pieces do

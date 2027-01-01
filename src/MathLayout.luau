@@ -1,6 +1,6 @@
 --!strict
 -- ReplicatedStorage/RhoTeX/MathLayout.luau
--- Layer 2: AST -> coordinate-space BoxTree (Text, Row, Frac, Script, Sqrt, Delim, Bracket, Fallback rules).
+-- Layer 2: AST -> coordinate-space BoxTree (Text, Row, Frac, Script, Sqrt, Delim, Bracket, BigOp, Fallback rules).
 
 local MathParser = require("./MathParser")
 local MathShapes = require("./MathShapes")
@@ -212,7 +212,7 @@ end
 
 -- Drawn in fonts.symbol. Merriweather has only μ, π, Δ and Ω of them, and Guru has them all.
 local SYMBOLS = setOf(
-	"αβγδϵεζηθϑικλμνξπρστυϕφχψωΓΔΘΛΞΠΣΦΨΩ∓≡∼≃≅∝⇒⇐⇔∇∀∃∈∉∋⊂⊃∪∩∧∨∖∗∘•∣∥‖⊥∴∵∠△′ℏ"
+	"αβγδϵεζηθϑικλμνξπρστυϕφχψωΓΔΘΛΞΠΣΦΨΩ∓≡∼≃≅∝⇒⇐⇔∇∀∃∈∉∋⊂⊃∪∩∧∨∖∗∘•∣∥‖⊥∴∵∠△′ℏ∑∏∫∬∭"
 )
 -- The other signs the parser gives out. Merriweather has them in every weight.
 local SERIF_SIGNS = setOf("−±×÷·≤≥≠≈→←↔↑↓∞∂∅¬ℓ…°")
@@ -248,6 +248,72 @@ local SQUARE_BRACKETS: { [string]: { right: boolean, top: boolean, bottom: boole
 }
 -- Brackets that the fonts have, for content no taller than a line of text.
 local FONT_BRACKETS = setOf("()[]{}|‖/")
+
+-- The big operators are always drawn in the font these numbers were read from. Lines of text leave different room
+-- around each sign, so `left`, `right`, `top` and `bottom` say where its ink is. All are shares of the text size, and
+-- `big` and `small` say how much larger than the text it is, in a formula of its own and elsewhere. `lean` is how
+-- far its top is to the right of its bottom.
+type Operator = {
+	text: string,
+	left: number,
+	right: number,
+	top: number,
+	bottom: number,
+	big: number,
+	small: number,
+	lean: number?,
+	hasRing: boolean?,
+	limits: MathParser.Limits,
+}
+local OPERATOR_FONT: FontSpec = { family = SYMBOL_FAMILY }
+local function tall(text: string, left: number, right: number): Operator
+	return {
+		text = text,
+		left = left,
+		right = right,
+		top = 0.251,
+		bottom = 0.947,
+		big = 1.9,
+		small = 1.35,
+		limits = "auto",
+	}
+end
+local function integral(text: string, right: number, hasRing: boolean?): Operator
+	return {
+		text = text,
+		left = -0.066,
+		right = right,
+		top = 0.13,
+		bottom = 0.889,
+		big = 2.4,
+		small = 1.4,
+		lean = 0.13,
+		hasRing = hasRing,
+		limits = "never",
+	}
+end
+local function setOperator(text: string, top: number): Operator
+	return {
+		text = text,
+		left = 0.076,
+		right = 0.611,
+		top = top,
+		bottom = top + 0.529,
+		big = 2.4,
+		small = 1.7,
+		limits = "auto",
+	}
+end
+local OPERATORS: { [string]: Operator } = {
+	["∑"] = tall("∑", 0.016, 0.373),
+	["∏"] = tall("∏", 0.039, 0.505),
+	["∫"] = integral("∫", 0.262),
+	["∬"] = integral("∬", 0.428),
+	["∭"] = integral("∭", 0.589),
+	["∮"] = integral("∫", 0.262, true),
+	["⋃"] = setOperator("∪", 0.251),
+	["⋂"] = setOperator("∩", 0.239),
+}
 
 local MathLayout = {}
 local CACHE_LIMIT = 4096
@@ -733,6 +799,10 @@ local function atomClass(node: AstNode): AtomClass?
 		return "inner"
 	elseif node.kind == "Bracket" then
 		return node.side
+	elseif node.kind == "BigOp" then
+		return "op"
+	elseif node.kind == "Style" then
+		return nil
 	elseif node.kind ~= "Glyph" then
 		return "ord"
 	elseif node.style == "op" then
@@ -794,6 +864,10 @@ local function layoutRow(
 	local previous: AtomClass? = nil
 
 	for i, childAst in ipairs(children) do
+		if childAst.kind == "Style" then
+			style = childAst.style
+			continue
+		end
 		local current: AtomClass? = classes[i]
 		if current ~= nil then
 			if previous ~= nil then
@@ -863,27 +937,19 @@ local function layoutFrac(
 	}
 end
 
-local function layoutScript(
-	node: MathParser.ScriptNode,
-	fontSize: number,
-	config: ResolvedConfig,
-	style: Style
+-- Puts scripts at the right of a box. The drops say how far the baseline of a script is from the top and bottom of a
+-- tall one, towards its middle.
+local function attachScripts(
+	baseBox: Box,
+	supBox: Box?,
+	subBox: Box?,
+	place: { supX: number, subX: number, supDrop: number, subDrop: number },
+	fontSize: number
 ): Box
-	local baseBox = layoutNode(node.base, fontSize, config, style)
-	local scriptSize = childFontSize(fontSize, config.scriptScale, config.minFontSize)
-
-	local supBox: Box? = if node.sup ~= nil then layoutNode(node.sup, scriptSize, config, "script") else nil
-	local subBox: Box? = if node.sub ~= nil then layoutNode(node.sub, scriptSize, config, "script") else nil
-
-	local scriptGap = math.max(1, math.round(fontSize * 0.04))
-	local italicCorrection = if node.base.kind == "Glyph" and node.base.style == "italic"
-		then math.max(1, math.round(fontSize * 0.06))
-		else 0
-
 	local supTopRel: number? = nil
 	local supBottomRel: number? = nil
 	if supBox ~= nil then
-		local supShift = math.max(math.round(fontSize * 0.42), baseBox.ascent - math.round(scriptSize * 0.55))
+		local supShift = math.max(math.round(fontSize * 0.42), baseBox.ascent - place.supDrop)
 		local supBaselineRel = -supShift
 		supTopRel = supBaselineRel - supBox.ascent
 		supBottomRel = supBaselineRel + supBox.descent
@@ -892,8 +958,7 @@ local function layoutScript(
 	local subTopRel: number? = nil
 	local subBottomRel: number? = nil
 	if subBox ~= nil then
-		local subShift =
-			math.max(math.round(fontSize * 0.24), baseBox.descent - math.round(scriptSize * 0.15))
+		local subShift = math.max(math.round(fontSize * 0.24), baseBox.descent - place.subDrop)
 		local subBaselineRel = subShift
 		subTopRel = subBaselineRel - subBox.ascent
 		subBottomRel = subBaselineRel + subBox.descent
@@ -931,20 +996,136 @@ local function layoutScript(
 	local totalWidth = baseBox.width
 
 	if supBox ~= nil and supTopRel ~= nil then
-		supBox.x = baseBox.width + scriptGap + italicCorrection
+		supBox.x = place.supX
 		supBox.y = groupAscent + supTopRel
 		totalWidth = math.max(totalWidth, supBox.x + supBox.width)
 		table.insert(children, supBox)
 	end
 
 	if subBox ~= nil and subTopRel ~= nil then
-		subBox.x = baseBox.width + scriptGap
+		subBox.x = place.subX
 		subBox.y = groupAscent + subTopRel
 		totalWidth = math.max(totalWidth, subBox.x + subBox.width)
 		table.insert(children, subBox)
 	end
 
 	return groupBox(totalWidth, groupAscent, groupDescent, children)
+end
+
+-- Puts scripts above and below an operator, centred on it. `lean` is how far its top is to the right of its bottom.
+local function stackLimits(base: Box, upper: Box?, lower: Box?, gap: number, lean: number): Box
+	local children = { base }
+	local ascent, descent = base.ascent, base.descent
+	if upper ~= nil then
+		upper.x = math.round((base.width - upper.width + lean) / 2)
+		ascent += gap + upper.ascent + upper.descent
+		table.insert(children, upper)
+	end
+	base.y = ascent - base.ascent
+	if lower ~= nil then
+		lower.x = math.round((base.width - lower.width - lean) / 2)
+		lower.y = ascent + descent + gap
+		descent += gap + lower.ascent + lower.descent
+		table.insert(children, lower)
+	end
+
+	-- Scripts that are wider than the operator move all of it to the right.
+	local left, right = 0, 0
+	for _, child in ipairs(children) do
+		left = math.min(left, child.x)
+		right = math.max(right, child.x + child.width)
+	end
+	for _, child in ipairs(children) do
+		child.x -= left
+	end
+	return groupBox(right - left, ascent, descent, children)
+end
+
+local function isStacked(limits: MathParser.Limits?, style: Style): boolean
+	return limits == "always" or (limits == "auto" and style == "display")
+end
+
+-- Lays out a pair of scripts, either of which can be missing.
+local function layoutScripts(
+	sup: AstNode?,
+	sub: AstNode?,
+	fontSize: number,
+	config: ResolvedConfig
+): (Box?, Box?, number)
+	local size = childFontSize(fontSize, config.scriptScale, config.minFontSize)
+	local supBox = if sup ~= nil then layoutNode(sup, size, config, "script") else nil
+	local subBox = if sub ~= nil then layoutNode(sub, size, config, "script") else nil
+	return supBox, subBox, size
+end
+
+local function layoutScript(
+	node: MathParser.ScriptNode,
+	fontSize: number,
+	config: ResolvedConfig,
+	style: Style
+): Box
+	local base = node.base
+	local baseBox = layoutNode(base, fontSize, config, style)
+	local supBox, subBox, scriptSize = layoutScripts(node.sup, node.sub, fontSize, config)
+	if base.kind == "Glyph" and isStacked(base.limits, style) then
+		return stackLimits(baseBox, supBox, subBox, 0, 0)
+	end
+
+	local x = baseBox.width + em(fontSize, 0.04, 1)
+	local isItalic = base.kind == "Glyph" and base.style == "italic"
+	return attachScripts(baseBox, supBox, subBox, {
+		supX = x + (if isItalic then em(fontSize, 0.06, 1) else 0),
+		subX = x,
+		supDrop = math.round(scriptSize * 0.55),
+		subDrop = math.round(scriptSize * 0.15),
+	}, fontSize)
+end
+
+local function layoutBigOp(
+	node: MathParser.BigOpNode,
+	fontSize: number,
+	config: ResolvedConfig,
+	style: Style
+): Box
+	local upper, lower, scriptSize = layoutScripts(node.upper, node.lower, fontSize, config)
+	local operator = OPERATORS[node.symbol]
+	if operator == nil then
+		-- Only in a tree made by hand.
+		local label = layoutGlyph({ kind = "Glyph", text = node.symbol, style = "op" }, fontSize, config)
+		return stackLimits(label, upper, lower, 0, 0)
+	end
+
+	-- The group is as large as the ink. The label around it is larger and sticks out.
+	local size = fontSizeInPixels(fontSize * (if style == "display" then operator.big else operator.small))
+	local width = math.ceil((operator.right - operator.left) * size)
+	local height = math.max(1, math.round((operator.bottom - operator.top) * size))
+	local label = textBox({ text = operator.text, font = OPERATOR_FONT }, "op", size, config)
+	label.x, label.y = math.round(-operator.left * size), math.round(-operator.top * size)
+	local parts = { label }
+	if operator.hasRing then
+		local thickness = em(fontSize, 0.06, 1)
+		local diameter = math.round(size * 0.3) + thickness
+		local ring = pathBox(MathShapes.ring(diameter, thickness), diameter, diameter, thickness, "")
+		ring.x, ring.y = math.round((width - diameter) / 2), math.round((height - diameter) / 2)
+		table.insert(parts, ring)
+	end
+	local ascent = math.round(height / 2) + em(fontSize, config.mathAxisRatio)
+	local base = groupBox(width, ascent, height - ascent, parts)
+	if upper == nil and lower == nil then
+		return base
+	end
+
+	local lean = math.round((operator.lean or 0) * size)
+	if isStacked(node.limits or operator.limits, style) then
+		return stackLimits(base, upper, lower, em(fontSize, 0.03, 1), lean)
+	end
+	local x = width + em(fontSize, 0.06, 1)
+	return attachScripts(base, upper, lower, {
+		supX = x,
+		subX = x - lean,
+		supDrop = math.round(scriptSize * 0.42),
+		subDrop = -math.round(scriptSize * 0.05),
+	}, fontSize)
 end
 
 local function layoutSqrt(
@@ -1010,6 +1191,10 @@ layoutNode = function(node: AstNode, fontSize: number, config: ResolvedConfig, s
 			fontSize,
 			config
 		)
+	elseif node.kind == "BigOp" then
+		return layoutBigOp(node, fontSize, config, style)
+	elseif node.kind == "Style" then
+		return layoutRow({ kind = "Row", children = {} }, fontSize, config, style)
 	elseif node.kind == "Fallback" then
 		return layoutFallback(node.rawTex, node.reason, nil, fontSize, config)
 	end

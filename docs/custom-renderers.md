@@ -12,7 +12,7 @@ RhoTeX.registerRenderer(kind: string, handler: RenderHandler?, measure: MeasureF
 
 - **Built-in box kinds:** `"Text"`, `"Rule"`, `"Path"`, `"Group"`, and `"Fallback"` (placeholders and unsupported TeX).
   - `"Rule"` is every straight line: fraction bars, the bar of a root, the line under `⊆` and `⊇`, and brackets made of straight lines (tall `[ ]`, `| |` and `‖ ‖`, and `⌊ ⌋ ⌈ ⌉` at any size).
-  - `"Path"` is every other shape: root signs, the other tall brackets, the tall slash, and `⟨ ⟩` at any size.
+  - `"Path"` is every other shape: root signs, the other tall brackets, the tall slash, `⟨ ⟩` at any size, and the ring of `\oint`.
 - **Reserved kind:** `MathLayout.BoxKind` also has `"SliceGlyph"`. Layout doesn't emit it, and there is no built-in handler for it.
 - **One active handler per kind:** Registering a new handler replaces the previous one globally for all future `RhoTeX.render` calls.
 - **Yield-safe snapshotting:** `RhoTeX.render` snapshots the active handlers before layout begins, so registering a handler while another render is yielding on font loading only affects later `render` calls.
@@ -36,10 +36,10 @@ Every `Box` has `kind`, `x`, `y`, `width`, `ascent`, `descent`, `payload`, and o
 | `"Rule"` | `thickness: number` | `nil` |
 | `"Group"` | `ruleY: number` on fraction groups; `text: string` on brackets made of straight lines (the character they stand for); empty table `{}` otherwise | `{ Box }` |
 | `"Fallback"` | `text: string`, `rawTex: string`, `reason: string`, `font: FontSpec`, `fontSize: number` | `nil` |
-| `"Path"` | `points: { MathShapes.Point }` (pixels inside the box), `thickness: number`, `text: string` (the character the shape stands for, such as `√`) | `nil` |
+| `"Path"` | `points: { MathShapes.Point }` (pixels inside the box), `thickness: number`, `text: string` (the character the shape stands for, such as `√`, or `""` for the ring of `\oint`, whose integral sign is a `"Text"` box) | `nil` |
 | `"SliceGlyph"` (reserved) | Not emitted by layout | — |
 
-For Phase 2 constructs (big operators and matrices), `box.payload.text` is currently the bracketed placeholder (for example `"[Matrix]"`), while `box.payload.rawTex` holds the full original TeX slice (for example `"\begin{matrix} a & b \end{matrix}"`) and `box.payload.reason` is `"Layout not yet implemented: <NodeKind>"`.
+For matrices, the one Phase 2 construct that isn't drawn yet, `box.payload.text` is currently the bracketed placeholder (for example `"[Matrix]"`), while `box.payload.rawTex` holds the full original TeX slice (for example `"\begin{matrix} a & b \end{matrix}"`) and `box.payload.reason` is `"Layout not yet implemented: <NodeKind>"`.
 
 To resolve `box.payload.font` into a Roblox `Font` matching what `MathLayout` measured, call `MathLayout.resolveFontFace(box.payload.font)` from `ReplicatedStorage.RhoTeX.MathLayout`.
 

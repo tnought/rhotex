@@ -33,6 +33,19 @@ function MathShapes.root(em: number, height: number, thickness: number): { Point
 	}
 end
 
+-- The circle on a contour integral, as four quarter turns.
+function MathShapes.ring(diameter: number, thickness: number): { Point }
+	local middle, r = diameter / 2, (diameter - thickness) / 2
+	local pull = r * 0.5523 -- puts a quarter of a circle within a thousandth of a true one
+	return {
+		at(middle, middle - r, 0, 0, pull, 0),
+		at(middle + r, middle, 0, -pull, 0, pull),
+		at(middle, middle + r, pull, 0, -pull, 0),
+		at(middle - r, middle, 0, pull, 0, -pull),
+		at(middle, middle - r, -pull, 0, 0, 0),
+	}
+end
+
 -- Brackets that open to the right. The width is a share of the text size plus a share of the height.
 local BRACKETS: { [string]: { em: number, height: number, outline: Outline } } = {
 	["("] = {

@@ -30,7 +30,7 @@ Phase 1 and Phase 2 target standard Roblox UI (`TextLabel`, `Frame`, and for Pha
 ## Phase 2 (`Slice 2`) architecture and extension points
 
 Phase 2 implements native layout and drawing for four AST node kinds.
-`Sqrt` and `Delim` are drawn, with outlines from `src/MathShapes.luau`, while `BigOp` and `Matrix` still route to placeholders at the end of `layoutNode` in `src/MathLayout.luau`:
+`Sqrt`, `Delim`, and `BigOp` are drawn, with outlines from `src/MathShapes.luau` where no font has the sign, while `Matrix` still routes to a placeholder at the end of `layoutNode` in `src/MathLayout.luau`:
 
 1. **`Sqrt` (`\sqrt{x}`, `\sqrt[n]{x}`):** Radical vinculum and surd shape.
 2. **`Delim` (`\left...\right`):** Stretchy brackets, parentheses, braces, bars, angle/floor/ceiling delimiters.
@@ -39,9 +39,8 @@ Phase 2 implements native layout and drawing for four AST node kinds.
 
 Key hooks already reserved in the codebase:
 
-- **Dispatch point:** The bottom of `layoutNode` in `src/MathLayout.luau` currently turns `BigOp` and `Matrix` into `Fallback` boxes. Phase 2 layout rules slot directly into `layoutNode` ahead of that fallback branch.
+- **Dispatch point:** The bottom of `layoutNode` in `src/MathLayout.luau` currently turns `Matrix` into a `Fallback` box. Phase 2 layout rules slot directly into `layoutNode` ahead of that fallback branch.
 - **Reserved `BoxKind` variant:** `MathLayout.BoxKind` also has `"SliceGlyph"`, so a render handler for 9-sliced images can be added to `MathRenderer` without breaking downstream type annotations.
-- **Missing Roblox glyphs:** Roblox's automatic font fallback lacks glyphs for `⟨`, `⟩`, `⌊`, `⌋`, `⌈`, `⌉`, `⋃`, and `⋂`. The six brackets are drawn as shapes, so the package stays asset-upload-free. `⋃` and `⋂` still need a shape.
 
 ## Toolchain and local testing
 

@@ -42,6 +42,8 @@ export type FontSpec = {
 - `mono` draws commands that RhoTeX doesn't support, as their source code.
 - When `fontFace` is provided, `MathLayout.resolveFontFace` returns it directly and ignores `family`, `weight`, and `style`. Use `fontFace = Font.fromId(...)` to pass Creator Store fonts (keep `family` set to a string to satisfy `--!strict`, for example `family = ""`).
 
+Big operators such as `\sum` and `\int` are always drawn in Guru, whatever `fonts` says, because RhoTeX places them by where the ink of that font is.
+
 ## Choosing fonts for digits and symbols
 
 Numbers and signs are drawn in Roblox's built-in **Guru**.

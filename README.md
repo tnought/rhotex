@@ -21,10 +21,11 @@ It uses ordinary Roblox UI objects (`TextLabel`, `Frame` and `Path2D`) with no `
 | Core math | Letters, digits, primes, Greek letters, operators, relations, arrows, functions, `\text`, `\mathrm`, `\operatorname`, spaces, escaped literals | Supported |
 | Structured layout | Fractions (`\frac`, `\dfrac`, `\tfrac`, `\cfrac`), roots (`\sqrt`, `\sqrt[n]`), superscripts, subscripts, TeX spacing | Supported |
 | Brackets | `\left...\right` with `\middle`, `\big` to `\Bigg`, angle, floor and ceiling brackets | Supported |
-| Phase 2 layout | Big operators (`\sum`, `\prod`, `\int`, `\bigcup`, `\bigcap`), matrices (`matrix`–`Vmatrix`) | Parsed; layout in progress |
+| Big operators | `\sum`, `\prod`, `\int`, `\iint`, `\iiint`, `\oint`, `\bigcup`, `\bigcap`, with limits | Supported |
+| Phase 2 layout | Matrices (`matrix`–`Vmatrix`) | Parsed; layout in progress |
 | Extensibility | Custom box renderers via `RhoTeX.registerRenderer` (including `Fallback` measurement) | Supported |
 
-Phase 2 constructs are already parsed into AST nodes with `rawTex` preserved, show placeholders (`[BigOp]`, `[Matrix]`) until built-in layout lands, and can be rendered immediately with a custom `Fallback` handler.
+Phase 2 constructs are already parsed into AST nodes with `rawTex` preserved, show a placeholder (`[Matrix]`) until built-in layout lands, and can be rendered immediately with a custom `Fallback` handler.
 See [LaTeX support](docs/latex-support.md) for the full command list and [Architecture and contributing](docs/architecture-and-contributing.md) for the Phase 2 layout plan.
 
 ## Install

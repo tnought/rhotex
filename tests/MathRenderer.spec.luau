@@ -143,7 +143,8 @@ local function checkTree(box: Box, object: GuiObject)
 end
 
 runTest("every object matches its box in a mixed formula", function()
-	local tex = "x = \\frac{-b}{2a} + y_i^2 + \\foo{z} + \\sqrt[3]{a} + \\left[\\frac12\\right) + \\Bigl\\{"
+	local tex =
+		"x = \\frac{-b}{2a} + y_i^2 + \\foo{z} + \\sqrt[3]{a} + \\left[\\frac12\\right) + \\Bigl\\{ + \\oint_0^1"
 	local view = RhoTeX.render(Instance.new("Frame"), tex, options)
 	checkTree(view.box, view.root)
 end)

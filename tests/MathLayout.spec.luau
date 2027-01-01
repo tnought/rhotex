@@ -224,6 +224,11 @@ checkGaps("a\\bigm|b", { 5, 5 })
 checkGaps("a\\big|b", { 0, 0 })
 checkGaps("2\\left(x\\right)+\\left(y\\right)^2z", { 3, 5, 5, 3 })
 
+checkGaps("2\\sum x", { 3, 3 })
+checkGaps("\\sum-x", { 3, 0 })
+checkGaps("a=\\int(b)", { 5, 5, 0, 0, 0 })
+checkGaps("{\\sum}x", { 0 })
+
 checkGaps("a\\,+b", { 0, 5, 5 })
 checkGaps("\\quad-x", { 0, 0 })
 checkGaps("x+\\quad =", { 0, 0, 5 })
@@ -780,7 +785,6 @@ for _, tex in { "x^2_3", "x^{\\frac{a}{b}}_{\\frac{c}{d}}" } do
 end
 
 local placeholders: { [string]: string } = {
-	["\\sum_{i=1}^{n}"] = "[BigOp]",
 	["\\begin{pmatrix}1&2\\end{pmatrix}"] = "[Matrix]",
 }
 for tex, placeholder in placeholders do
@@ -801,10 +805,10 @@ for tex, placeholder in placeholders do
 end
 
 runTest("fallback: a tree made by hand needs no source", function()
-	local sum: MathParser.AstNode = { kind = "BigOp", symbol = "∑" }
-	local box = MathLayout.layout(sum, { measureText = fakeMeasure })
-	assertEq(box.payload.text, "[BigOp]", "text to draw")
-	assertEq(box.payload.rawTex, "[BigOp]", "rawTex")
+	local matrix: MathParser.AstNode = { kind = "Matrix", rows = {} }
+	local box = MathLayout.layout(matrix, { measureText = fakeMeasure })
+	assertEq(box.payload.text, "[Matrix]", "text to draw")
+	assertEq(box.payload.rawTex, "[Matrix]", "rawTex")
 end)
 
 runTest("fallback: unsupported commands sit on the row baseline", function()
@@ -1038,6 +1042,194 @@ runTest("bracket: boxes measured as nothing still have lines of some size", func
 	end
 end)
 
+-- Where Guru draws each operator: the character, and the left, right, top and bottom of its ink. Read from the font.
+local operatorInk: { [string]: { any } } = {
+	["∑"] = { "∑", 0.016, 0.373, 0.251, 0.947 },
+	["∏"] = { "∏", 0.039, 0.505, 0.251, 0.947 },
+	["∫"] = { "∫", -0.066, 0.262, 0.13, 0.889 },
+	["∬"] = { "∬", -0.066, 0.428, 0.13, 0.889 },
+	["∭"] = { "∭", -0.067, 0.589, 0.13, 0.889 },
+	["∮"] = { "∫", -0.066, 0.262, 0.13, 0.889 },
+	["⋃"] = { "∪", 0.076, 0.611, 0.251, 0.78 },
+	["⋂"] = { "∩", 0.075, 0.61, 0.239, 0.768 },
+}
+for symbol, ink in operatorInk do
+	runTest("operator: the ink of " .. symbol .. " fills its group and is centred on the axis", function()
+		for size = 4, 100 do
+			for _, tex in { symbol, "\\textstyle" .. symbol } do
+				local box = layout(tex, { fontSize = size })
+				if tex ~= symbol then
+					box = childrenOf(box)[1]
+				end
+				local label = childrenOf(box)[1]
+				local name = tex .. " at size " .. size
+				assertEq(label.payload.text, ink[1], name .. " text")
+				assertEq(label.payload.font.family, guru, name .. " font")
+				local drawn = label.payload.fontSize
+				assertTrue(drawn <= 100, "no label can be larger than that")
+				assertTrue(math.abs(label.x + ink[2] * drawn) <= 1, name .. " left")
+				assertTrue(math.abs(label.x + ink[3] * drawn - box.width) <= 1.6, name .. " right")
+				assertTrue(math.abs(label.y + ink[4] * drawn) <= 1, name .. " top")
+				assertTrue(math.abs(label.y + ink[5] * drawn - height(box)) <= 1, name .. " bottom")
+				assertTrue(
+					math.abs(box.ascent - height(box) / 2 - math.round(size / 4)) <= 0.5,
+					name .. " centre"
+				)
+			end
+		end
+	end)
+end
+
+runTest("operator: larger in a formula of its own than inside a fraction or a script", function()
+	local function drawnSize(box: Box): number
+		local found = 0
+		visit(box, function(part)
+			if part.kind == "Text" and part.payload.text == "∑" then
+				found = part.payload.fontSize
+			end
+		end)
+		return found
+	end
+	assertEq(drawnSize(layout("\\sum", { fontSize = 40 })), 76, "on its own")
+	assertEq(drawnSize(layout("\\textstyle\\sum", { fontSize = 40 })), 54, "in text style")
+	assertEq(drawnSize(layout("\\frac{\\sum}{2}", { fontSize = 40 })), 46, "in a fraction: 34 pixels of text")
+	assertEq(drawnSize(layout("\\frac{\\displaystyle\\sum}{2}", { fontSize = 40 })), 65, "unless asked")
+	assertEq(drawnSize(layout("x^\\sum", { fontSize = 40 })), 38, "in a script: 28 pixels of text")
+	assertEq(drawnSize(layout("\\sum", { fontSize = 90 })), 100, "Roblox draws no text larger than 100")
+end)
+
+runTest("operator: the ring of a contour integral is in the middle of the integral", function()
+	for _, size in { 1, 8, 24, 60, 100 } do
+		local parts = childrenOf(layout("\\oint", { fontSize = size }))
+		local box, ring = layout("\\oint", { fontSize = size }), parts[2]
+		assertEq(ring.kind, "Path", "ring")
+		assertTrue(math.abs(ring.x + ring.width / 2 - box.width / 2) <= 0.5, "centre across")
+		assertTrue(math.abs(ring.y + height(ring) / 2 - height(box) / 2) <= 0.5, "centre down")
+		for i, point in ring.payload.points do
+			assertTrue(point.x >= 0 and point.x <= ring.width, "x of point " .. i)
+			assertTrue(point.y >= 0 and point.y <= height(ring), "y of point " .. i)
+		end
+	end
+end)
+
+-- Whether the scripts of an operator are above and below it. Anything else has to be at its right.
+local function areStacked(box: Box): boolean
+	local parts = childrenOf(box)
+	local base = parts[1]
+	local stacked = 0
+	for i = 2, #parts do
+		local script = parts[i]
+		if script.y + height(script) <= base.y or script.y >= base.y + height(base) then
+			stacked += 1
+		else
+			assertTrue(script.x + script.width > base.x + base.width, "beside the operator")
+		end
+	end
+	assertTrue(stacked == 0 or stacked == #parts - 1, "both scripts in the same way")
+	return stacked > 0
+end
+
+local function firstOperator(tex: string): Box
+	local found: Box? = nil
+	local function search(box: Box)
+		local children: { Box } = box.children or {}
+		local first = children[1]
+		local isOperator = first ~= nil
+			and #children > 1
+			and (first.payload.style == "op" or first.kind == "Group")
+		if isOperator and found == nil and #children <= 3 and children[2].kind ~= "Rule" then
+			local label = if first.kind == "Group" then childrenOf(first)[1] else first
+			if label ~= nil and label.payload.style == "op" then
+				found = box
+			end
+		end
+		for _, child in ipairs(children) do
+			search(child)
+		end
+	end
+	search(layout(tex, { fontSize = 40 }))
+	return found or error("no operator with scripts in " .. tex, 2)
+end
+
+local stacking: { [string]: boolean } = {
+	["\\sum_{i=1}^{n}"] = true,
+	["\\prod_{i=1}^{n}"] = true,
+	["\\bigcup_{i=1}"] = true,
+	["\\bigcap^{n}"] = true,
+	["\\lim_{x \\to 0}"] = true,
+	["\\max_{x}"] = true,
+	["\\operatorname*{best}_{x}"] = true,
+	["\\int_0^1"] = false,
+	["\\oint_C"] = false,
+	["\\sin_x"] = false,
+	["\\operatorname{best}_{x}"] = false,
+	["\\frac{\\sum_{i=1}^{n}}{2}"] = false,
+	["\\frac{\\lim_{x \\to 0}}{2}"] = false,
+	["y^{\\sum_{i=1}^{n}}"] = false,
+	["\\textstyle\\sum_{i=1}^{n}"] = false,
+	["\\sum\\nolimits_{i=1}^{n}"] = false,
+	["\\frac{\\displaystyle\\sum_{i=1}^{n}}{2}"] = true,
+	["\\frac{\\sum\\limits_{i=1}^{n}}{2}"] = true,
+	["\\int\\limits_0^1"] = true,
+	["\\sqrt{\\sum_{i=1}^{n}}"] = true,
+	["\\left(\\sum_{i=1}^{n}\\right)"] = true,
+}
+for tex, stacked in stacking do
+	local where = if stacked then "above and below" else "beside"
+	runTest("limits: " .. where .. " in " .. tex, function()
+		assertEq(areStacked(firstOperator(tex)), stacked, "stacked")
+	end)
+end
+
+runTest("limits: stacked ones are centred, and a wide one makes room for itself", function()
+	for _, tex in { "\\sum_{i=1}^{n}", "\\sum_{i=1}^{n+m+k+1}", "\\lim_{x \\to 0}", "\\max_x" } do
+		for _, size in { 10, 24, 50 } do
+			local box = layout(tex, { fontSize = size })
+			local parts = childrenOf(box)
+			local widest = 0
+			for _, part in ipairs(parts) do
+				assertTrue(part.x >= 0 and part.x + part.width <= box.width, "inside the group")
+				assertTrue(math.abs(part.x + part.width / 2 - box.width / 2) <= 1, "centred")
+				widest = math.max(widest, part.width)
+			end
+			assertTrue(box.width - widest <= 1, "no wider than it has to be")
+			assertEq(parts[1].y + parts[1].ascent, box.ascent, "the operator keeps its baseline")
+		end
+	end
+end)
+
+runTest("limits: those of a leaning integral follow its ends", function()
+	local parts = childrenOf(layout("\\int\\limits_0^1", { fontSize = 40 }))
+	local base, upper, lower = parts[1], parts[2], parts[3]
+	local middle = base.x + base.width / 2
+	assertTrue(upper.x + upper.width / 2 > middle, "upper to the right")
+	assertTrue(lower.x + lower.width / 2 < middle, "lower to the left")
+
+	local beside = childrenOf(layout("\\int_0^1", { fontSize = 40 }))
+	assertTrue(beside[3].x < beside[2].x, "beside it, the lower one is further left")
+end)
+
+runTest("limits: tall ones beside an operator do not run into each other", function()
+	for _, size in { 12, 24, 48 } do
+		local parts =
+			childrenOf(layout("\\int_{\\frac{a}{b}}^{\\frac{\\frac{c}{d}}{e}}", { fontSize = size }))
+		assertTrue(parts[2].y + height(parts[2]) < parts[3].y, "a gap at size " .. size)
+	end
+end)
+
+runTest("operator: a tree made by hand can use any symbol", function()
+	local node: MathParser.AstNode = { kind = "BigOp", symbol = "⨁", lower = glyph("i") }
+	local parts = childrenOf(MathLayout.layout(node, { measureText = fakeMeasure }))
+	assertEq(parts[1].payload.text, "⨁", "drawn as text")
+	assertEq(#parts, 2, "with its limit")
+end)
+
+runTest("style: a style command draws nothing and ends with its group", function()
+	assertEq(layout("\\displaystyle").width, 0, "on its own")
+	assertEq(layout("\\displaystyle x+y").width, layout("x+y").width, "before something")
+	assertEq(areStacked(childrenOf(layout("{\\textstyle x}\\sum_i"))[2]), true, "not after the group")
+end)
+
 local function checkGroup(box: Box)
 	if box.kind ~= "Group" then
 		return
@@ -1067,6 +1259,7 @@ for _, tex in
 		"f(x, y) = \\foo{z} + 1",
 		"1 - \\left(1 - \\frac{1}{200}\\right)^{300}",
 		"\\left\\lfloor 80 \\middle\\| \\frac{1}{2} \\right\\rceil \\Bigl\\{ x \\Bigr>",
+		"\\lim_{x \\to 0} \\frac{\\sin x}{x} = \\max_{k \\in S}^2 x_k",
 	}
 do
 	runTest("groups: children fit without overlap in " .. tex, function()

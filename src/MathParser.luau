@@ -4,8 +4,13 @@
 
 export type GlyphStyle = "normal" | "italic" | "op"
 
+-- Where the scripts of an operator go. "always" is above and below it and "never" is beside it. "auto" is above and
+-- below in a formula of its own, and beside it inside a fraction, a matrix or a script.
+export type Limits = "auto" | "always" | "never"
+
 export type RowNode = { kind: "Row", children: { AstNode } }
-export type GlyphNode = { kind: "Glyph", text: string, style: GlyphStyle }
+-- `limits` is for function names, and "never" if it's left out.
+export type GlyphNode = { kind: "Glyph", text: string, style: GlyphStyle, limits: Limits? }
 export type FracNode = { kind: "Frac", num: AstNode, den: AstNode }
 export type SqrtNode = { kind: "Sqrt", index: AstNode?, body: AstNode, rawTex: string? }
 export type ScriptNode = { kind: "Script", base: AstNode, sup: AstNode?, sub: AstNode? }
@@ -22,7 +27,17 @@ export type DelimNode = {
 -- says what is next to it: the start or end of some content, or neither.
 export type BracketSide = "open" | "close" | "rel" | "ord"
 export type BracketNode = { kind: "Bracket", symbol: string, size: number, side: BracketSide }
-export type BigOpNode = { kind: "BigOp", symbol: string, lower: AstNode?, upper: AstNode?, rawTex: string? }
+-- If `limits` is left out, it's "never" for integrals and "auto" for the others.
+export type BigOpNode = {
+	kind: "BigOp",
+	symbol: string,
+	lower: AstNode?,
+	upper: AstNode?,
+	limits: Limits?,
+	rawTex: string?,
+}
+-- \displaystyle or \textstyle. It counts for what follows it in its row and draws nothing.
+export type StyleNode = { kind: "Style", style: "display" | "text" }
 export type MatrixNode = { kind: "Matrix", rows: { { AstNode } }, delim: string?, rawTex: string? }
 export type FallbackNode = { kind: "Fallback", rawTex: string, reason: string }
 
@@ -36,6 +51,7 @@ export type AstNode =
 	| BracketNode
 	| BigOpNode
 	| MatrixNode
+	| StyleNode
 	| FallbackNode
 
 export type ParseOptions = {
@@ -207,29 +223,45 @@ local BIG_OPS: { [string]: string } = {
 	bigcup = "⋃",
 	bigcap = "⋂",
 }
+local TYPED_BIG_OPS: { [string]: boolean } = {}
+for _, symbol in BIG_OPS do
+	TYPED_BIG_OPS[symbol] = true
+end
 
-local UPRIGHT_FUNCS: { [string]: boolean } = {
-	sin = true,
-	cos = true,
-	tan = true,
-	cot = true,
-	sec = true,
-	csc = true,
-	arcsin = true,
-	arccos = true,
-	arctan = true,
-	sinh = true,
-	cosh = true,
-	tanh = true,
-	log = true,
-	ln = true,
-	exp = true,
-	lim = true,
-	det = true,
-	max = true,
-	min = true,
-	gcd = true,
-	mod = true,
+local UPRIGHT_FUNCS: { [string]: { text: string, limits: Limits? } } = {
+	sin = { text = "sin" },
+	cos = { text = "cos" },
+	tan = { text = "tan" },
+	cot = { text = "cot" },
+	sec = { text = "sec" },
+	csc = { text = "csc" },
+	arcsin = { text = "arcsin" },
+	arccos = { text = "arccos" },
+	arctan = { text = "arctan" },
+	sinh = { text = "sinh" },
+	cosh = { text = "cosh" },
+	tanh = { text = "tanh" },
+	log = { text = "log" },
+	ln = { text = "ln" },
+	exp = { text = "exp" },
+	mod = { text = "mod" },
+	bmod = { text = "mod" },
+	arg = { text = "arg" },
+	deg = { text = "deg" },
+	dim = { text = "dim" },
+	hom = { text = "hom" },
+	ker = { text = "ker" },
+	-- The ones that LaTeX puts a subscript below.
+	lim = { text = "lim", limits = "auto" },
+	limsup = { text = "lim sup", limits = "auto" },
+	liminf = { text = "lim inf", limits = "auto" },
+	max = { text = "max", limits = "auto" },
+	min = { text = "min", limits = "auto" },
+	sup = { text = "sup", limits = "auto" },
+	inf = { text = "inf", limits = "auto" },
+	det = { text = "det", limits = "auto" },
+	gcd = { text = "gcd", limits = "auto" },
+	Pr = { text = "Pr", limits = "auto" },
 }
 
 local MATRIX_DELIMS: { [string]: string } = {
@@ -415,8 +447,8 @@ local function commandText(name: string): string
 	local symbol = GREEK_AND_SYMBOLS[name]
 	if symbol ~= nil then
 		return symbol.text
-	elseif UPRIGHT_FUNCS[name] then
-		return name
+	elseif UPRIGHT_FUNCS[name] ~= nil then
+		return UPRIGHT_FUNCS[name].text
 	end
 	return ESCAPED_LITERALS[name] or SPACE_COMMANDS[name] or ("\\" .. name)
 end
@@ -641,8 +673,10 @@ parseAtom = function(state: ParserState): AstNode
 		state.depth += 1
 		local inner = parseArg(state)
 		state.depth -= 1
-		if inner.kind == "Glyph" and inner.style ~= "italic" then
-			-- Braces turn off a symbol's spacing: 1{,}000 has no gap after the comma.
+		local isSymbol = inner.kind == "Glyph" and inner.style ~= "italic"
+		if isSymbol or inner.kind == "Bracket" or inner.kind == "Delim" or inner.kind == "BigOp" then
+			-- Braces turn off a symbol's spacing: 1{,}000 has no gap after the comma. They also end an operator, so
+			-- {\sum_i}^2 is the square of a sum.
 			return { kind = "Row", children = { inner } }
 		end
 		return inner
@@ -657,6 +691,8 @@ parseAtom = function(state: ParserState): AstNode
 	elseif TYPED_BRACKETS[tok.value] ~= nil then
 		local bracket = TYPED_BRACKETS[tok.value]
 		return { kind = "Bracket", symbol = bracket.symbol, size = 1, side = bracket.side }
+	elseif TYPED_BIG_OPS[tok.value] then
+		return { kind = "BigOp", symbol = tok.value, rawTex = tok.value }
 	elseif tok.kind == "symbol" or tok.kind == "lbrack" or tok.kind == "rbrack" then
 		local display = if tok.value == "-" then "−" else tok.value
 		return { kind = "Glyph", text = display, style = "normal" }
@@ -742,12 +778,17 @@ parseAtom = function(state: ParserState): AstNode
 			state.upright = outerUpright
 			return body
 		elseif name == "text" or name == "operatorname" then
+			local isStarred = name == "operatorname" and peek(state).value == "*"
+			if isStarred then
+				consume(state)
+			end
 			local plain = readPlainGroup(state, name == "text")
 			if plain ~= nil then
 				return {
 					kind = "Glyph",
 					text = plain,
 					style = if name == "operatorname" then "op" else "normal",
+					limits = if isStarred then "auto" else nil,
 				}
 			end
 			addError(state, string.format("Expected '{...}' after \\%s at position %d", name, tok.pos))
@@ -760,8 +801,15 @@ parseAtom = function(state: ParserState): AstNode
 				upper = nil,
 				rawTex = sourceFrom(state, tok.pos),
 			}
-		elseif UPRIGHT_FUNCS[name] then
-			return { kind = "Glyph", text = name, style = "op" }
+		elseif UPRIGHT_FUNCS[name] ~= nil then
+			local func = UPRIGHT_FUNCS[name]
+			return { kind = "Glyph", text = func.text, style = "op", limits = func.limits }
+		elseif name == "displaystyle" or name == "textstyle" then
+			return { kind = "Style", style = if name == "displaystyle" then "display" else "text" }
+		elseif name == "limits" or name == "nolimits" then
+			-- parseScriptedAtom reads the ones that follow an operator.
+			addError(state, string.format("\\%s without an operator at position %d", name, tok.pos))
+			return { kind = "Row", children = {} }
 		elseif GREEK_AND_SYMBOLS[name] ~= nil then
 			local entry = GREEK_AND_SYMBOLS[name]
 			return {
@@ -825,10 +873,17 @@ local function parseScriptedAtom(state: ParserState): AstNode
 	end
 	local supNode: AstNode? = nil
 	local subNode: AstNode? = nil
+	local limits: Limits? = nil
 
 	while true do
 		local nextTok = peek(state)
-		if nextTok.kind == "sup" then
+		if nextTok.kind == "command" and (nextTok.value == "limits" or nextTok.value == "nolimits") then
+			if base.kind ~= "BigOp" and not (base.kind == "Glyph" and base.style == "op") then
+				break -- parseAtom reports it
+			end
+			consume(state)
+			limits = (if nextTok.value == "limits" then "always" else "never") :: Limits
+		elseif nextTok.kind == "sup" then
 			consume(state)
 			state.depth += 1
 			local arg = parseArg(state)
@@ -851,14 +906,14 @@ local function parseScriptedAtom(state: ParserState): AstNode
 		end
 	end
 
-	if supNode == nil and subNode == nil then
-		return base
-	end
-
 	if base.kind == "BigOp" then
-		base.upper = supNode
-		base.lower = subNode
+		base.upper, base.lower, base.limits = supNode, subNode, limits
 		base.rawTex = sourceFrom(state, first.pos)
+		return base
+	elseif base.kind == "Glyph" and limits ~= nil then
+		base.limits = limits
+	end
+	if supNode == nil and subNode == nil then
 		return base
 	end
 

@@ -30,9 +30,8 @@ Greek letters are drawn in `fonts.symbol`, whose default (Guru) has no italic, s
 
 ### Upright functions, text, spaces, and escaped literals
 
-- **Built-in upright functions (`style = "op"`):** `\sin`, `\cos`, `\tan`, `\cot`, `\sec`, `\csc`, `\arcsin`, `\arccos`, `\arctan`, `\sinh`, `\cosh`, `\tanh`, `\log`, `\ln`, `\exp`, `\lim`, `\det`, `\max`, `\min`, `\gcd`, `\mod`.
-  Limits on `\lim` sit beside the operator, matching LaTeX inline style.
-- **Custom operator names:** `\operatorname{name}` renders `name` with `style = "op"` (spaces inside the braces are ignored).
+- **Built-in upright functions (`style = "op"`):** `\sin`, `\cos`, `\tan`, `\cot`, `\sec`, `\csc`, `\arcsin`, `\arccos`, `\arctan`, `\sinh`, `\cosh`, `\tanh`, `\log`, `\ln`, `\exp`, `\lim`, `\limsup`, `\liminf`, `\det`, `\max`, `\min`, `\sup`, `\inf`, `\gcd`, `\Pr`, `\arg`, `\deg`, `\dim`, `\hom`, `\ker`, and `\mod` / `\bmod`.
+- **Custom operator names:** `\operatorname{name}` renders `name` with `style = "op"` (spaces inside the braces are ignored). `\operatorname*{name}` takes its subscript below it, like `\lim`.
 - **Upright text vs upright math:**
   - `\text{if } x > 0` preserves spaces between words (collapsing whitespace runs to single spaces) and renders upright plain text.
   - `\mathrm{kg}` ignores spaces, draws adjacent letters, digits, and lowercase Greek letters as one upright word, and still parses math syntax inside the braces (for example `\mathrm{m/s^2}`).
@@ -48,6 +47,16 @@ Greek letters are drawn in `fonts.symbol`, whose default (Guru) has no italic, s
 - **A fixed larger size:** `\big(`, `\Big(`, `\bigg(` and `\Bigg(` are 1.2, 1.8, 2.4 and 3 times as tall as a bracket in the text. Add `l`, `r` or `m` for the spacing of an opening bracket, a closing one or a relation, as in `\bigl(`, `\bigr)` and `\bigm|`.
 - **Which ones:** `(`, `)`, `[`, `]`, `/`, `|`, `\|`, `\{`, `\}`, `\langle`, `\rangle`, `\lfloor`, `\rfloor`, `\lceil`, `\rceil`, `\lvert`, `\rvert`, `\lVert` and `\rVert`. After `\left`, `\middle`, `\right` and `\big`, `<` and `>` mean `\langle` and `\rangle`.
 - `\langle`, `\lfloor`, `\lceil` and their partners also work on their own, at the size of the text. So do the characters `⟨ ⟩ ⌊ ⌋ ⌈ ⌉`.
+
+### Big operators and limits
+
+`\sum`, `\prod`, `\int`, `\iint`, `\iiint`, `\oint`, `\bigcup` and `\bigcap`, or the characters `∑ ∏ ∫ ∬ ∭ ∮ ⋃ ⋂` typed directly.
+
+- **Where limits go:** above and below the operator in a formula of its own, as in `\sum_{i=1}^{n} i`, and beside it inside fractions, matrices and scripts. Integrals have them beside the sign everywhere.
+- **Functions that take a subscript below them,** by the same rule: `\lim`, `\limsup`, `\liminf`, `\max`, `\min`, `\sup`, `\inf`, `\det`, `\gcd`, `\Pr` and `\operatorname*{name}`.
+- **Choosing yourself:** `\limits` or `\nolimits` right after an operator, as in `\int\limits_a^b`. `\displaystyle` and `\textstyle` choose for the rest of their group.
+- **A power of a whole sum:** braces end an operator, so the 2 in `{\sum_i x_i}^2` isn't one of its limits.
+- **Size limit:** Roblox draws text up to 100 pixels tall. So in a formula of its own, `\sum` and `\prod` stop growing at `fontSize = 53`, and integrals, `\bigcup` and `\bigcap` at `42`.
 
 ## TeX spacing and syntax rules
 
@@ -94,7 +103,6 @@ Until Phase 2 layout lands in `src/MathLayout.luau`, `MathLayout` turns them int
 
 | Construct | Syntax | AST node | Current placeholder |
 | --- | --- | --- | --- |
-| Big operators | `\sum`, `\prod`, `\int`, `\iint`, `\iiint`, `\oint`, `\bigcup`, `\bigcap` (with `_` lower and `^` upper limits) | `BigOp` | `[BigOp]` |
 | Matrices | `\begin{matrix}` `pmatrix` `bmatrix` `Bmatrix` `vmatrix` `Vmatrix` `... \end{...}` | `Matrix` | `[Matrix]` |
 
 Because each Phase 2 node passes its full source string in `box.payload.rawTex`, you can render any of them immediately with a custom `Fallback` handler (see [Custom renderers](custom-renderers.md)).
