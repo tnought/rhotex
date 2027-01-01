@@ -22,7 +22,7 @@ To live-sync edits instead of rebuilding, run `rojo serve examples.project.json`
 | [`examples/FormulaGallery.luau`](../examples/FormulaGallery.luau) | All six formulas from `docs/example.png` plus six Roblox game-UI equations in light and dark card grids |
 | [`examples/ReactiveFormulaCard.luau`](../examples/ReactiveFormulaCard.luau) | Replacing formulas with `view:unmount()`, fitting wide formulas with `UIScale`, and displaying `view.errors` |
 | [`examples/InlineBaseline.luau`](../examples/InlineBaseline.luau) | Aligning a formula inline with a `TextLabel` via `view.box.ascent` and an optional baseline guide line |
-| [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) | Switching from Merriweather old-style digits to Source Sans Pro lining digits, `Font.fromId`, custom scales, and a rounded `"Rule"` handler |
+| [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) | The default fonts compared with Merriweather's old-style digits (`fonts.digit`) and with Source Sans Pro, `Font.fromId`, custom scales, and a rounded `"Rule"` handler |
 | [`examples/CustomFallbackRenderer.luau`](../examples/CustomFallbackRenderer.luau) | Custom `\coin` badge, styling Phase 2 `\sqrt` placeholders via `box.payload.rawTex`, `measure`, and per-call `options.measureFallback` |
 | [`examples/WorldChalkboard.luau`](../examples/WorldChalkboard.luau) | Mounting formulas on a `Part` `SurfaceGui` chalkboard and a `BillboardGui` with a scoped `UIStroke` `"Text"` renderer |
 | [`examples/PlayerFormulaBoardServer.luau`](../examples/PlayerFormulaBoardServer.luau) | Server-side `TextService:FilterStringAsync()` (raw TeX + drawn text) and 60-second per-player rate limiting |
@@ -141,7 +141,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RhoTeX = require(ReplicatedStorage.RhoTeX)
 
 local function mountInlineFormula(container: Instance, prefix: string, tex: string, fontSize: number): Frame
-	local font = Font.new("rbxasset://fonts/families/Merriweather.json")
+	local font = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Light)
 	local params = Instance.new("GetTextBoundsParams")
 	params.Text = prefix
 	params.Font = font
@@ -181,9 +181,9 @@ end
 
 Full version with toggleable baseline guide: [`examples/InlineBaseline.luau`](../examples/InlineBaseline.luau).
 
-## Recipe 4: Lining digits, Creator Store fonts, and styled fraction bars
+## Recipe 4: Fonts for digits, Creator Store fonts, and styled fraction bars
 
-See [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) for a side-by-side comparison of Merriweather old-style digits vs Source Sans Pro lining digits, a `Font.fromId` helper for Creator Store fonts, compact `fracScale`/`scriptScale` settings, and a scoped `"Rule"` renderer adding `UICorner` and an accent color to fraction bars.
+See [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) for a side-by-side comparison of the default fonts, `fonts.digit` with Merriweather's old-style digits, and Source Sans Pro, a `Font.fromId` helper for Creator Store fonts, compact `fracScale`/`scriptScale` settings, and a scoped `"Rule"` renderer adding `UICorner` and an accent color to fraction bars.
 See also [Configuration](configuration.md) and [Custom renderers](custom-renderers.md).
 
 ## Recipe 5: Custom `Fallback` badges and Phase 2 `rawTex` handling

@@ -135,7 +135,9 @@ local function checkGaps(tex: string, gaps: { number })
 	end)
 end
 
-for _, symbol in { "+", "-", "±", "∓", "×", "÷", "·", "*", "∪", "∩" } do
+for _, symbol in
+	{ "+", "-", "±", "∓", "×", "÷", "·", "*", "∪", "∩", "∘", "∧", "∨", "∖", "∗", "•" }
+do
 	checkGaps("a" .. symbol .. "b", { 5, 5 })
 	checkGaps(symbol .. "x", { 0 })
 end
@@ -150,7 +152,7 @@ for _, symbol in
 		"≠",
 		"≈",
 		"≡",
-		"\\sim ",
+		"∼",
 		"→",
 		"←",
 		"⇒",
@@ -160,6 +162,22 @@ for _, symbol in
 		"∉",
 		"⊂",
 		"⊆",
+		"⊃",
+		"⊇",
+		"∋",
+		"∣",
+		"∥",
+		"⊥",
+		"≅",
+		"≃",
+		"∝",
+		"≪",
+		"≫",
+		"↔",
+		"↑",
+		"↓",
+		"∴",
+		"∵",
 		":",
 	}
 do
@@ -203,7 +221,7 @@ checkGaps("x+\\quad =", { 0, 0, 5 })
 checkGaps("a+\\text{}", { 0, 0 })
 checkGaps("\\sin\\,(", { 0, 0 })
 
-for _, dots in { "\\cdots ", "\\ldots ", "\\dots ", "…" } do
+for _, dots in { "\\cdots ", "\\ldots ", "\\dots ", "\\ddots ", "…" } do
 	checkGaps("a" .. dots .. "b", { 3, 3 })
 end
 
@@ -331,6 +349,7 @@ runTest("size: NaN counts as left out", function()
 end)
 
 local serif = "rbxasset://fonts/families/Merriweather.json"
+local guru = "rbxasset://fonts/families/Guru.json"
 local mono = "rbxasset://fonts/families/RobotoMono.json"
 local regular: MathLayout.FontSpec = { family = serif }
 
@@ -413,6 +432,38 @@ runTest("cache: estimate by Unicode character and retry after a failure", functi
 	assertEq(calls, 2, "calls")
 end)
 
+runTest("cache: a width that may change is used once and measured again", function()
+	-- What Roblox does with a sign the font lacks: a wrong width until the stand-in font is there.
+	local widths = { 35, 35, 26 }
+	local calls = 0
+	local measure = MathLayout.newCachedMeasure(function(_text: string, _font: Font, size: number)
+		calls += 1
+		return { width = widths[calls], height = size }
+	end, function()
+		return calls < 3
+	end)
+	for _, width in { 35, 35, 26, 26, 26 } do
+		assertEq(measure("ш", regular, 48).width, width, "width")
+	end
+	assertEq(calls, 3, "remembered as soon as it's final")
+end)
+
+runTest("cache: only signs that a font is known to hold are final", function()
+	local function mayNeedStandIn(text: string, family: string): boolean
+		return MathLayout.mayNeedStandIn(text, Font.new(family))
+	end
+	for _, family in { serif, guru, mono } do
+		assertEq(mayNeedStandIn("x + 12", family), false, "plain letters in " .. family)
+		assertEq(mayNeedStandIn("日本", family), true, "a script that none of them has")
+		assertEq(mayNeedStandIn("a\255", family), false, "a stray byte is no sign")
+	end
+	assertEq(mayNeedStandIn("σ", guru), false, "Greek in Guru")
+	assertEq(mayNeedStandIn("σ", serif), true, "Greek in Merriweather")
+	assertEq(mayNeedStandIn("−", serif), false, "minus in Merriweather")
+	assertEq(mayNeedStandIn("−", mono), true, "a font nobody has looked into")
+	assertEq(mayNeedStandIn("−σ", serif), true, "one unknown sign is enough")
+end)
+
 runTest("cache: an exact 55-pixel estimate stays at 55", function()
 	local measure = MathLayout.newCachedMeasure(function()
 		return nil
@@ -475,21 +526,114 @@ checkGlyph("12", "12", "normal", 21)
 checkGlyph("x", "x", "italic", 11)
 checkGlyph("\\sin", "sin", "op", 32)
 
-runTest("fonts: letters are italic, the source of unsupported commands is monospaced", function()
+runTest("fonts: the default font of each kind of text", function()
 	local expectedFonts: { [string]: { string } } = {
-		["x"] = { serif, "Italic" },
-		["1"] = { serif, "Normal" },
-		["\\sin"] = { serif, "Normal" },
-		["\\foo"] = { mono, "Normal" },
+		["x"] = { serif, "Light", "Italic" },
+		["\\sin"] = { serif, "Light", "Normal" },
+		["+"] = { serif, "Light", "Normal" },
+		["\\text{ab}"] = { serif, "Light", "Normal" },
+		["12"] = { guru, "Regular", "Normal" },
+		["1.5"] = { guru, "Regular", "Normal" },
+		["\\alpha"] = { guru, "Regular", "Normal" },
+		["\\equiv"] = { guru, "Regular", "Normal" },
+		["\\foo"] = { mono, "Regular", "Normal" },
 	}
 	for tex, expected in expectedFonts do
 		local font = MathLayout.resolveFontFace(layout(tex).payload.font)
 		assertEq(font.Family, expected[1], tex .. " family")
-		assertEq(font.Style.Name, expected[2], tex .. " style")
-		assertEq(font.Weight, Enum.FontWeight.Regular, tex .. " weight")
+		assertEq(font.Weight.Name, expected[2], tex .. " weight")
+		assertEq(font.Style.Name, expected[3], tex .. " style")
 	end
-	local custom: MathLayout.FontSpec = { family = serif }
-	assertEq(layout("\\foo", { fonts = { mono = custom } }).payload.font, custom, "fonts.mono")
+end)
+
+runTest("fonts: each kind of text can have a font of its own", function()
+	local normal: MathLayout.FontSpec = { family = serif }
+	local own: MathLayout.FontSpec = { family = mono }
+	local function fontOf(tex: string, fonts: any): MathLayout.FontSpec
+		return layout(tex, { fonts = fonts }).payload.font
+	end
+	assertEq(fontOf("\\foo", { mono = own }), own, "mono")
+	assertEq(fontOf("1", { digit = own, normal = normal }), own, "digit")
+	assertEq(fontOf("1", { normal = normal }), normal, "numbers follow the normal font")
+	assertEq(fontOf("\\alpha", { symbol = own }), own, "symbol")
+	assertEq(fontOf("\\alpha", { normal = normal }).family, guru, "most fonts have no Greek")
+end)
+
+local function drawnRuns(box: Box): string
+	if box.kind == "Text" then
+		return box.payload.text
+	end
+	local runs = {}
+	for _, child in ipairs(childrenOf(box)) do
+		table.insert(runs, child.payload.text)
+	end
+	return table.concat(runs, "|")
+end
+
+local labels: { [string]: string } = {
+	["\\text{Level 25}"] = "Level |25",
+	["\\mathrm{CO2}"] = "CO|2",
+	["\\mathrm{\\mu m}"] = "μ|m",
+	["\\text{v1.5, ok.}"] = "v|1.5|, ok.",
+	["\\text{10,640.}"] = "10,640.",
+	["\\text{no digits, none}"] = "no digits, none",
+	["\\text{12\255}"] = "12|\255",
+}
+for tex, runs in labels do
+	runTest("text: labels of " .. tex, function()
+		local box = layout(tex)
+		assertEq(drawnRuns(box), runs, "runs")
+		local children: { Box } = box.children or {}
+		local right = 0
+		for i, child in ipairs(children) do
+			assertEq(child.x, right, "left edge of run " .. i)
+			assertEq(child.y + child.ascent, box.ascent, "baseline of run " .. i)
+			right += child.width
+		end
+		assertTrue(right == 0 or right == box.width, "the runs fill the word")
+	end)
+end
+
+runTest("text: a word stays one label when its numbers share its font", function()
+	assertEq(drawnRuns(layout("\\text{Level 25}", { fonts = { normal = regular } })), "Level 25", "runs")
+end)
+
+runTest("fonts: every symbol command is drawn in a font that has its sign", function()
+	local function check(box: Box, name: string)
+		if box.kind == "Text" then
+			local font = MathLayout.resolveFontFace(box.payload.font)
+			assertEq(MathLayout.mayNeedStandIn(box.payload.text, font), false, "\\" .. name)
+		end
+		for _, child in ipairs(box.children or {}) do
+			check(child, name)
+		end
+	end
+	for name in MathParser.symbols do
+		check(layout("\\" .. name), name)
+	end
+end)
+
+runTest("text: composed signs take up one line and keep their place in the row", function()
+	local composed =
+		{ "\\cdots", "\\vdots", "\\ddots", "\\subseteq", "\\supseteq", "\\ll", "\\gg", "\\prime" }
+	for _, tex in composed do
+		local box = layout(tex, { fontSize = 50 })
+		assertEq(box.kind, "Group", tex .. " kind")
+		assertEq(box.ascent, 39, tex .. " ascent")
+		assertEq(box.descent, 11, tex .. " descent")
+		for i, child in ipairs(childrenOf(box)) do
+			assertTrue(child.x >= 0 and child.x + child.width <= box.width, tex .. " part " .. i)
+		end
+	end
+	local unmeasured = childrenOf(layout("\\subseteq", {
+		measureText = function()
+			return { width = 0, height = 0 }
+		end,
+	}))
+	assertTrue(unmeasured[2].width > 0, "the line of \\subseteq always has a width")
+	local dots = childrenOf(layout("\\ddots", { fontSize = 50 }))
+	assertTrue(dots[1].x < dots[2].x and dots[2].x < dots[3].x, "to the right")
+	assertTrue(dots[1].y < dots[2].y and dots[2].y < dots[3].y, "and down")
 end)
 
 runTest("text: ascentRatio places the baseline of text, shown source and an empty row", function()

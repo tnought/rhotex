@@ -172,7 +172,17 @@ scale.Parent = view.root
 
 ## Client vs server behavior and yielding
 
-- **Font loading yield:** `RhoTeX.render` calls `TextService:GetTextBoundsAsync()` through `MathLayout` when using the default text measurer. The first call for a given font can yield while Roblox loads the font asset.
+- **Font loading yield:** `RhoTeX.render` calls `TextService:GetTextBoundsAsync()` through `MathLayout` when using the default text measurer.
+  Any text whose width isn't cached can yield, and the first use of a font takes longest, because Roblox loads the font then.
+  The default letters are Merriweather Light, which Roblox downloads the first time a game uses it.
+  That takes a few tenths of a second for the upright face and as much again for the italic one, and longer on a slow connection.
+  To have them ready before the first formula shows, load both when the game starts:
+
+  ```luau
+  task.spawn(function()
+  	RhoTeX.render(Instance.new("Folder"), [[\text{a} a]]):unmount()
+  end)
+  ```
 - **Snapshot isolation across yields:** `RhoTeX.render` reads `options.color` and snapshots the active renderer registry before layout begins, so any `RhoTeX.registerRenderer` call made while a render is yielding affects only subsequent `render` calls.
 - **Server scripts:** `RhoTeX.render` also runs in server scripts. If `TextService:GetTextBoundsAsync()` cannot measure text on the server, the default measurer falls back to estimated glyph widths (`math.ceil(utf8Len * fontSize * 55 / 100)` pixels wide by `fontSize` pixels tall) without caching the failed estimate.
 - **AutoLocalize:** Built-in text labels set `AutoLocalize = false` so Roblox does not collect single math symbols into the experience's localization table.

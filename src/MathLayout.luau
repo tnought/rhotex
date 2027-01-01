@@ -47,6 +47,15 @@ export type FallbackMetrics = {
 -- the TeX source written out as text.
 export type MeasureFallbackFn = (rawTex: string, fontSize: number) -> FallbackMetrics?
 
+export type Fonts = {
+	normal: FontSpec?,
+	italic: FontSpec?,
+	op: FontSpec?,
+	mono: FontSpec?,
+	digit: FontSpec?, -- numbers, in the normal font if only that one is given
+	symbol: FontSpec?, -- Greek letters and the signs most text fonts lack
+}
+
 export type LayoutOptions = {
 	fontSize: number?,
 	minFontSize: number?,
@@ -54,12 +63,7 @@ export type LayoutOptions = {
 	scriptScale: number?,
 	ascentRatio: number?,
 	mathAxisRatio: number?,
-	fonts: {
-		normal: FontSpec?,
-		italic: FontSpec?,
-		op: FontSpec?,
-		mono: FontSpec?,
-	}?,
+	fonts: Fonts?,
 	measureText: MeasureFn?,
 	measureFallback: MeasureFallbackFn?,
 }
@@ -69,6 +73,8 @@ type FontTable = {
 	italic: FontSpec,
 	op: FontSpec,
 	mono: FontSpec,
+	digit: FontSpec,
+	symbol: FontSpec,
 }
 
 type ResolvedConfig = {
@@ -103,6 +109,12 @@ local GLYPH_CLASSES: { [string]: AtomClass } = {
 	["*"] = "bin",
 	["∪"] = "bin",
 	["∩"] = "bin",
+	["∘"] = "bin",
+	["∧"] = "bin",
+	["∨"] = "bin",
+	["∖"] = "bin",
+	["∗"] = "bin",
+	["•"] = "bin",
 	["="] = "rel",
 	["<"] = "rel",
 	[">"] = "rel",
@@ -111,16 +123,32 @@ local GLYPH_CLASSES: { [string]: AtomClass } = {
 	["≠"] = "rel",
 	["≈"] = "rel",
 	["≡"] = "rel",
-	["~"] = "rel",
+	["∼"] = "rel",
+	["≃"] = "rel",
+	["≅"] = "rel",
+	["∝"] = "rel",
+	["≪"] = "rel",
+	["≫"] = "rel",
+	["∣"] = "rel",
+	["∥"] = "rel",
+	["⊥"] = "rel",
+	["∴"] = "rel",
+	["∵"] = "rel",
 	["→"] = "rel",
 	["←"] = "rel",
+	["↔"] = "rel",
+	["↑"] = "rel",
+	["↓"] = "rel",
 	["⇒"] = "rel",
 	["⇐"] = "rel",
 	["⇔"] = "rel",
 	["∈"] = "rel",
 	["∉"] = "rel",
+	["∋"] = "rel",
 	["⊂"] = "rel",
 	["⊆"] = "rel",
+	["⊃"] = "rel",
+	["⊇"] = "rel",
 	[":"] = "rel",
 	["("] = "open",
 	["["] = "open",
@@ -134,6 +162,7 @@ local GLYPH_CLASSES: { [string]: AtomClass } = {
 	[";"] = "punct",
 	["…"] = "inner", -- TeX's class for dots
 	["⋯"] = "inner",
+	["⋱"] = "inner",
 }
 
 -- TeX's table of gaps between two neighbours, first by the left one and then by the right one. In scripts only
@@ -165,6 +194,45 @@ local GAPS: { [string]: { [string]: "thin" | "wide" | "always" } } = {
 	},
 }
 
+local SERIF_FAMILY = "rbxasset://fonts/families/Merriweather.json"
+local SYMBOL_FAMILY = "rbxasset://fonts/families/Guru.json"
+local MONO_FAMILY = "rbxasset://fonts/families/RobotoMono.json"
+
+local function setOf(characters: string): { [string]: boolean }
+	local set = {}
+	for _, code in utf8.codes(characters) do
+		set[utf8.char(code)] = true
+	end
+	return set
+end
+
+-- Drawn in fonts.symbol. Merriweather has only μ, π, Δ and Ω of them, and Guru has them all.
+local SYMBOLS = setOf(
+	"αβγδϵεζηθϑικλμνξπρστυϕφχψωΓΔΘΛΞΠΣΦΨΩ∓≡∼≃≅∝⇒⇐⇔∇∀∃∈∉∋⊂⊃∪∩∧∨∖∗∘•∣∥‖⊥∴∵∠△′ℏ"
+)
+-- The other signs the parser gives out. Merriweather has them in every weight.
+local SERIF_SIGNS = setOf("−±×÷·≤≥≠≈→←↔↑↓∞∂∅¬ℓ…°")
+
+-- Signs that neither font has, put together from ones that they do have. The offsets are shares of the text size.
+local COMPOSED: { [string]: { { text: string, x: number, y: number } } } = {
+	["⋯"] = { { text = "…", x = 0, y = -0.2 } },
+	["⋮"] = {
+		{ text = ".", x = 0, y = -0.5 },
+		{ text = ".", x = 0, y = -0.25 },
+		{ text = ".", x = 0, y = 0 },
+	},
+	["⋱"] = {
+		{ text = ".", x = 0, y = -0.5 },
+		{ text = ".", x = 0.27, y = -0.25 },
+		{ text = ".", x = 0.54, y = 0 },
+	},
+	["≪"] = { { text = "<", x = 0, y = 0 }, { text = "<", x = 0.3, y = 0 } },
+	["≫"] = { { text = ">", x = 0, y = 0 }, { text = ">", x = 0.3, y = 0 } },
+	["⊆"] = { { text = "⊂", x = 0, y = -0.06 } }, -- and a rule below it
+	["⊇"] = { { text = "⊃", x = 0, y = -0.06 } }, -- the same
+	["′"] = { { text = "′", x = 0, y = 0.3 } }, -- lower, because it's written as a superscript: f^{\prime}
+}
+
 local MathLayout = {}
 local CACHE_LIMIT = 4096
 
@@ -176,8 +244,11 @@ local function resolveFontFace(spec: FontSpec): Font
 end
 
 -- Returns a cached measureText function and a function to clear its cache.
--- Failed measurements yield an estimate that isn't cached.
-function MathLayout.newCachedMeasure(measure: RawMeasureFn): (MeasureFn, () -> ())
+-- Failed measurements yield an estimate, which isn't cached. Neither is a width that `mayChange` says can still change.
+function MathLayout.newCachedMeasure(
+	measure: RawMeasureFn,
+	mayChange: ((text: string, font: Font) -> boolean)?
+): (MeasureFn, () -> ())
 	local cache: { [string]: TextMetrics } = {}
 	local count = 0
 
@@ -211,6 +282,8 @@ function MathLayout.newCachedMeasure(measure: RawMeasureFn): (MeasureFn, () -> (
 			-- Multiplying by 0.55 can put an integral width just above the next pixel boundary.
 			local length = utf8.len(text) or #text
 			return { width = math.ceil(length * fontSize * 55 / 100), height = fontSize }
+		elseif mayChange ~= nil and mayChange(text, font) then
+			return metrics
 		end
 
 		if count >= CACHE_LIMIT then
@@ -222,6 +295,24 @@ function MathLayout.newCachedMeasure(measure: RawMeasureFn): (MeasureFn, () -> (
 	end
 
 	return cachedMeasure, clear
+end
+
+-- Roblox draws a sign that a font lacks in a stand-in font. Until that one has loaded, it gives a wrong width
+-- and nothing tells when the right one is there.
+local function mayNeedStandIn(text: string, font: Font): boolean
+	if not string.find(text, "[\128-\255]") then
+		return false
+	end
+	local known = if font.Family == SYMBOL_FAMILY
+		then SYMBOLS
+		elseif font.Family == SERIF_FAMILY then SERIF_SIGNS
+		else {}
+	for sign in string.gmatch(text, "[\194-\253][\128-\191]*") do
+		if not known[sign] then
+			return true
+		end
+	end
+	return false
 end
 
 local function measureRobloxText(text: string, font: Font, fontSize: number): TextMetrics?
@@ -240,16 +331,19 @@ local function measureRobloxText(text: string, font: Font, fontSize: number): Te
 	return { width = math.ceil(bounds.X), height = math.ceil(bounds.Y) }
 end
 
-local defaultRobloxMeasure, clearDefaultCache = MathLayout.newCachedMeasure(measureRobloxText)
+local defaultRobloxMeasure, clearDefaultCache = MathLayout.newCachedMeasure(measureRobloxText, mayNeedStandIn)
 
+-- Light, because Guru is thinner than Merriweather's regular weight. Guru's digits stand on the line and are all
+-- equally wide, so a number that counts up doesn't shake.
 local function makeDefaultFonts(): FontTable
-	local serifFamily = "rbxasset://fonts/families/Merriweather.json"
-	local monoFamily = "rbxasset://fonts/families/RobotoMono.json"
+	local light = Enum.FontWeight.Light
 	return {
-		normal = { family = serifFamily, weight = Enum.FontWeight.Regular, style = Enum.FontStyle.Normal },
-		italic = { family = serifFamily, weight = Enum.FontWeight.Regular, style = Enum.FontStyle.Italic },
-		op = { family = serifFamily, weight = Enum.FontWeight.Regular, style = Enum.FontStyle.Normal },
-		mono = { family = monoFamily, weight = Enum.FontWeight.Regular, style = Enum.FontStyle.Normal },
+		normal = { family = SERIF_FAMILY, weight = light },
+		italic = { family = SERIF_FAMILY, weight = light, style = Enum.FontStyle.Italic },
+		op = { family = SERIF_FAMILY, weight = light },
+		mono = { family = MONO_FAMILY },
+		digit = { family = SYMBOL_FAMILY },
+		symbol = { family = SYMBOL_FAMILY },
 	}
 end
 
@@ -285,6 +379,10 @@ local function resolveConfig(options: LayoutOptions?): ResolvedConfig
 			italic = if userFonts and userFonts.italic then userFonts.italic else getDefaults().italic,
 			op = if userFonts and userFonts.op then userFonts.op else getDefaults().op,
 			mono = if userFonts and userFonts.mono then userFonts.mono else getDefaults().mono,
+			digit = if userFonts and (userFonts.digit or userFonts.normal)
+				then (userFonts.digit or userFonts.normal) :: FontSpec
+				else getDefaults().digit,
+			symbol = if userFonts and userFonts.symbol then userFonts.symbol else getDefaults().symbol,
 		},
 		measureText = given.measureText or defaultRobloxMeasure,
 		measureFallback = given.measureFallback,
@@ -304,29 +402,136 @@ local function childFontSize(parent: number, scale: number, minimum: number): nu
 	return math.min(parent, math.max(minimum, math.round(parent * scale)))
 end
 
+-- A share of the text size in whole pixels.
+local function em(fontSize: number, share: number, minimum: number?): number
+	return math.max(minimum or 0, math.round(fontSize * share))
+end
+
+local function groupBox(width: number, ascent: number, descent: number, children: { Box }): Box
+	return {
+		kind = "Group",
+		x = 0,
+		y = 0,
+		width = width,
+		ascent = ascent,
+		descent = descent,
+		payload = {},
+		children = children,
+	}
+end
+
+local function ruleBox(x: number, y: number, width: number, thickness: number): Box
+	return {
+		kind = "Rule",
+		x = x,
+		y = y,
+		width = width,
+		ascent = thickness,
+		descent = 0,
+		payload = { thickness = thickness },
+		children = nil,
+	}
+end
+
 local layoutNode: (node: AstNode, fontSize: number, config: ResolvedConfig, inScript: boolean) -> Box
 
-local function layoutGlyph(node: MathParser.GlyphNode, fontSize: number, config: ResolvedConfig): Box
-	local fontSpec = pickFont(config, node.style)
-	local metrics = config.measureText(node.text, fontSpec, fontSize)
-	local ascent = math.round(metrics.height * config.ascentRatio)
-	local descent = math.max(0, metrics.height - ascent)
+-- Moves boxes that stand beside each other onto one baseline and returns how far they reach above and below it.
+local function alignBaselines(boxes: { Box }): (number, number)
+	local ascent, descent = 0, 0
+	for _, box in ipairs(boxes) do
+		ascent = math.max(ascent, box.ascent)
+		descent = math.max(descent, box.descent)
+	end
+	for _, box in ipairs(boxes) do
+		box.y = ascent - box.ascent
+	end
+	return ascent, descent
+end
 
+type Run = { text: string, font: FontSpec }
+
+-- Numbers and symbols have fonts of their own, so a word like "CO2" is drawn in pieces.
+local function splitByFont(text: string, letters: FontSpec, fonts: FontTable): { Run }
+	if string.find(text, "^[%d%.,]+$") then
+		return { { text = text, font = fonts.digit } }
+	elseif not string.find(text, "[%d\128-\255]") then
+		return { { text = text, font = letters } }
+	end
+
+	local runs: { Run } = {}
+	local position = 1
+	while position <= #text do
+		-- A dot or comma belongs to a number only between two digits.
+		local number = string.match(text, "^%d[%d%.,]*%d", position) or string.match(text, "^%d", position)
+		local piece = number
+			or string.match(text, "^" .. utf8.charpattern, position)
+			or string.sub(text, position, position)
+		local font = if number then fonts.digit elseif SYMBOLS[piece] then fonts.symbol else letters
+		local last = runs[#runs]
+		if last ~= nil and last.font == font then
+			last.text ..= piece
+		else
+			table.insert(runs, { text = piece, font = font })
+		end
+		position += #piece
+	end
+	return runs
+end
+
+local function textBox(run: Run, style: GlyphStyle, fontSize: number, config: ResolvedConfig): Box
+	local metrics = config.measureText(run.text, run.font, fontSize)
+	local ascent = math.round(metrics.height * config.ascentRatio)
 	return {
 		kind = "Text",
 		x = 0,
 		y = 0,
 		width = metrics.width,
 		ascent = ascent,
-		descent = descent,
-		payload = {
-			text = node.text,
-			style = node.style,
-			font = fontSpec,
-			fontSize = fontSize,
-		},
+		descent = math.max(0, metrics.height - ascent),
+		payload = { text = run.text, style = style, font = run.font, fontSize = fontSize },
 		children = nil,
 	}
+end
+
+local function layoutComposed(sign: string, fontSize: number, config: ResolvedConfig): Box
+	local boxes: { Box } = {}
+	local width = 0
+	for i, part in ipairs(COMPOSED[sign]) do
+		local font = if SYMBOLS[part.text] then config.fonts.symbol else config.fonts.normal
+		local box = textBox({ text = part.text, font = font }, "normal", fontSize, config)
+		box.x, box.y = em(fontSize, part.x), math.round(fontSize * part.y)
+		width = math.max(width, box.x + box.width)
+		boxes[i] = box
+	end
+	local ascent, descent = boxes[1].ascent, boxes[1].descent
+	if sign == "⊆" or sign == "⊇" then
+		local inset = em(fontSize, 0.08)
+		-- At least a pixel, because a game's own measureText can say that text has no width.
+		local ruleWidth = math.max(1, width - 2 * inset)
+		table.insert(boxes, ruleBox(inset, em(fontSize, 0.8), ruleWidth, em(fontSize, 0.06, 1)))
+	end
+	return groupBox(width, ascent, descent, boxes)
+end
+
+local function layoutGlyph(node: MathParser.GlyphNode, fontSize: number, config: ResolvedConfig): Box
+	if COMPOSED[node.text] then
+		return layoutComposed(node.text, fontSize, config)
+	end
+	local runs = splitByFont(node.text, pickFont(config, node.style), config.fonts)
+	if #runs == 1 then
+		return textBox(runs[1], node.style, fontSize, config)
+	end
+
+	local boxes: { Box } = {}
+	local width = 0
+	for i, run in ipairs(runs) do
+		local box = textBox(run, node.style, fontSize, config)
+		box.x = width
+		width += box.width
+		boxes[i] = box
+	end
+	local ascent, descent = alignBaselines(boxes)
+	return groupBox(width, ascent, descent, boxes)
 end
 
 local function layoutFallback(
@@ -426,21 +631,10 @@ local function layoutRow(
 	local children = node.children
 	if #children == 0 then
 		local ascent = math.round(fontSize * config.ascentRatio)
-		return {
-			kind = "Group",
-			x = 0,
-			y = 0,
-			width = 0,
-			ascent = ascent,
-			descent = fontSize - ascent,
-			payload = {},
-			children = {},
-		}
+		return groupBox(0, ascent, fontSize - ascent, {})
 	end
 
 	local childBoxes: { Box } = {}
-	local maxAscent = 0
-	local maxDescent = 0
 	local cursorX = 0
 	local classes = classifyRow(children)
 	local previous: AtomClass? = nil
@@ -456,29 +650,11 @@ local function layoutRow(
 		local box = layoutNode(childAst, fontSize, config, inScript)
 		box.x = cursorX
 		cursorX += box.width
-		if box.ascent > maxAscent then
-			maxAscent = box.ascent
-		end
-		if box.descent > maxDescent then
-			maxDescent = box.descent
-		end
 		table.insert(childBoxes, box)
 	end
 
-	for _, box in ipairs(childBoxes) do
-		box.y = maxAscent - box.ascent
-	end
-
-	return {
-		kind = "Group",
-		x = 0,
-		y = 0,
-		width = cursorX,
-		ascent = maxAscent,
-		descent = maxDescent,
-		payload = {},
-		children = childBoxes,
-	}
+	local ascent, descent = alignBaselines(childBoxes)
+	return groupBox(cursorX, ascent, descent, childBoxes)
 end
 
 local function layoutFrac(
@@ -508,16 +684,7 @@ local function layoutFrac(
 	numBox.y = 0
 
 	local ruleY = numHeight + ruleGap
-	local ruleBox: Box = {
-		kind = "Rule",
-		x = sideGap,
-		y = ruleY,
-		width = ruleWidth,
-		ascent = ruleThickness,
-		descent = 0,
-		payload = { thickness = ruleThickness },
-		children = nil,
-	}
+	local bar = ruleBox(sideGap, ruleY, ruleWidth, ruleThickness)
 
 	local denY = ruleY + ruleThickness + ruleGap
 	denBox.x = math.round((totalWidth - denBox.width) * 0.5)
@@ -537,7 +704,7 @@ local function layoutFrac(
 		ascent = ascent,
 		descent = descent,
 		payload = { ruleY = ruleY },
-		children = { numBox, ruleBox, denBox },
+		children = { numBox, bar, denBox },
 	}
 end
 
@@ -622,16 +789,7 @@ local function layoutScript(
 		table.insert(children, subBox)
 	end
 
-	return {
-		kind = "Group",
-		x = 0,
-		y = 0,
-		width = totalWidth,
-		ascent = groupAscent,
-		descent = groupDescent,
-		payload = {},
-		children = children,
-	}
+	return groupBox(totalWidth, groupAscent, groupDescent, children)
 end
 
 layoutNode = function(node: AstNode, fontSize: number, config: ResolvedConfig, inScript: boolean): Box
@@ -665,6 +823,9 @@ end
 
 -- The Font a FontSpec stands for. Renderers use it so they draw with the font that was measured.
 MathLayout.resolveFontFace = resolveFontFace
+
+-- For the specs, which prove with it that every command has a font that holds its sign.
+MathLayout.mayNeedStandIn = mayNeedStandIn
 
 MathLayout.clearCache = clearDefaultCache
 

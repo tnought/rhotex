@@ -205,19 +205,14 @@ runTest("valid: unbraced arguments take one digit, as in LaTeX", function()
 end)
 
 runTest("valid: \\quad is one em, \\qquad is two, and ~ is a space", function()
-	-- A space in the default font is a quarter of an em wide.
-	assertEq((MathParser.parse("\\quad").ast :: MathParser.GlyphNode).text, "    ", "quad")
-	assertEq((MathParser.parse("\\qquad").ast :: MathParser.GlyphNode).text, "        ", "qquad")
+	-- A space in the default font is a fifth of an em wide.
+	assertEq((MathParser.parse("\\quad").ast :: MathParser.GlyphNode).text, string.rep(" ", 5), "quad")
+	assertEq((MathParser.parse("\\qquad").ast :: MathParser.GlyphNode).text, string.rep(" ", 10), "qquad")
 
 	local children = (MathParser.parse("a~b").ast :: MathParser.RowNode).children
 	assertEq(#children, 3, "a, space, b")
 	assertEq((children[2] :: MathParser.GlyphNode).text, " ", "tie in math")
 	assertEq((MathParser.parse("\\text{a~b}").ast :: MathParser.GlyphNode).text, "a b", "tie in \\text")
-end)
-
-runTest("valid: \\sim uses a character that Roblox fonts have", function()
-	-- U+223C draws as a missing-character box in Roblox.
-	assertEq((MathParser.parse("\\sim").ast :: MathParser.GlyphNode).text, "~", "sim")
 end)
 
 runTest("valid: braces around a symbol are kept, because they turn off its spacing", function()
@@ -238,9 +233,13 @@ local commandLists: { [string]: MathParser.GlyphStyle } = {
 	["kappa κ lambda λ mu μ nu ν xi ξ pi π rho ρ sigma σ tau τ upsilon υ phi ϕ varphi φ chi χ"] = "italic",
 	["psi ψ omega ω"] = "italic",
 	["Gamma Γ Delta Δ Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ Phi Φ Psi Ψ Omega Ω"] = "normal",
-	["pm ± mp ∓ times × div ÷ cdot · cup ∪ cap ∩"] = "normal",
-	["le ≤ leq ≤ ge ≥ geq ≥ ne ≠ neq ≠ approx ≈ equiv ≡ in ∈ notin ∉ subset ⊂ subseteq ⊆"] = "normal",
+	["pm ± mp ∓ times × div ÷ cdot · circ ∘ cup ∪ cap ∩ vdots ⋮ ddots ⋱"] = "normal",
+	["le ≤ leq ≤ ge ≥ geq ≥ ne ≠ neq ≠ approx ≈ equiv ≡ sim ∼ in ∈ notin ∉ subset ⊂ subseteq ⊆"] = "normal",
+	["supset ⊃ supseteq ⊇ ni ∋ mid ∣ parallel ∥ perp ⊥ cong ≅ simeq ≃ propto ∝ ll ≪ gg ≫"] = "normal",
 	["to → rightarrow → leftarrow ← Rightarrow ⇒ Leftarrow ⇐ Leftrightarrow ⇔"] = "normal",
+	["leftrightarrow ↔ uparrow ↑ downarrow ↓ implies ⇒ iff ⇔ therefore ∴ because ∵"] = "normal",
+	["land ∧ wedge ∧ lor ∨ vee ∨ neg ¬ lnot ¬ setminus ∖ ast ∗ bullet • angle ∠ triangle △"] = "normal",
+	["varnothing ∅ prime ′ hbar ℏ ell ℓ"] = "normal",
 	["infty ∞ partial ∂ nabla ∇ forall ∀ exists ∃ emptyset ∅ dots … ldots … cdots ⋯ degree °"] = "normal",
 	["{ { } } % % _ _ & & # # $ $ | ‖"] = "normal",
 	["sin sin cos cos tan tan cot cot sec sec csc csc arcsin arcsin arccos arccos arctan arctan"] = "op",
@@ -264,7 +263,8 @@ runTest("commands: spaces, fractions, big operators, matrices and brackets", fun
 	for _, name in { " ", ",", ":", ";" } do
 		checkTree("a\\" .. name .. "b", "[/a/   /b/]", 0)
 	end
-	for _, name in { "frac", "dfrac", "tfrac" } do
+	checkTree("a\\!b", "[/a/  /b/]", 0)
+	for _, name in { "frac", "dfrac", "tfrac", "cfrac" } do
 		checkTree("\\" .. name .. "{1}{2}", "(1)/(2)", 0)
 	end
 	local operators = "sum ∑ prod ∏ int ∫ iint ∬ iiint ∭ oint ∮ bigcup ⋃ bigcap ⋂"

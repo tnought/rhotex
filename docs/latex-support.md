@@ -8,25 +8,24 @@ Phase 1 constructs are laid out and drawn natively; Phase 2 constructs are alrea
 ### Basics, fractions, and scripts
 
 - **Letters, digits, brackets, and primes:** Type directly, for example `f'(x) = 2x + 1`. ASCII letters render in italics unless inside `\mathrm` or `\text`. A typed `-` renders as the Unicode minus sign `−` (U+2212).
-- **Fractions:** `\frac{a}{b}`, `\dfrac{a}{b}`, and `\tfrac{a}{b}` all produce the same fraction layout.
+- **Fractions:** `\frac{a}{b}`, `\dfrac{a}{b}`, `\tfrac{a}{b}`, and `\cfrac{a}{b}` all produce the same fraction layout.
 - **Superscripts and subscripts:** `x^2`, `a_i`, `x_i^2`, `r^{n-1}`. For a prescript before a symbol, attach it to an empty group: `{}^{14}\mathrm{C}`.
 
 ### Greek letters
 
-- **Lowercase (italic):** `\alpha` `α`, `\beta` `β`, `\gamma` `γ`, `\delta` `δ`, `\epsilon` `ϵ`, `\varepsilon` `ε`, `\zeta` `ζ`, `\eta` `η`, `\theta` `θ`, `\vartheta` `ϑ`, `\iota` `ι`, `\kappa` `κ`, `\lambda` `λ`, `\mu` `μ`, `\nu` `ν`, `\xi` `ξ`, `\pi` `π`, `\rho` `ρ`, `\sigma` `σ`, `\tau` `τ`, `\upsilon` `υ`, `\phi` `ϕ`, `\varphi` `φ`, `\chi` `χ`, `\psi` `ψ`, `\omega` `ω`.
-- **Uppercase (upright):** `\Gamma` `Γ`, `\Delta` `Δ`, `\Theta` `Θ`, `\Lambda` `Λ`, `\Xi` `Ξ`, `\Pi` `Π`, `\Sigma` `Σ`, `\Phi` `Φ`, `\Psi` `Ψ`, `\Omega` `Ω`.
+Greek letters are drawn in `fonts.symbol`, whose default (Guru) has no italic, so all of them stand upright.
+
+- **Lowercase:** `\alpha` `α`, `\beta` `β`, `\gamma` `γ`, `\delta` `δ`, `\epsilon` `ϵ`, `\varepsilon` `ε`, `\zeta` `ζ`, `\eta` `η`, `\theta` `θ`, `\vartheta` `ϑ`, `\iota` `ι`, `\kappa` `κ`, `\lambda` `λ`, `\mu` `μ`, `\nu` `ν`, `\xi` `ξ`, `\pi` `π`, `\rho` `ρ`, `\sigma` `σ`, `\tau` `τ`, `\upsilon` `υ`, `\phi` `ϕ`, `\varphi` `φ`, `\chi` `χ`, `\psi` `ψ`, `\omega` `ω`.
+- **Uppercase:** `\Gamma` `Γ`, `\Delta` `Δ`, `\Theta` `Θ`, `\Lambda` `Λ`, `\Xi` `Ξ`, `\Pi` `Π`, `\Sigma` `Σ`, `\Phi` `Φ`, `\Psi` `Ψ`, `\Omega` `Ω`.
 
 ### Operators, relations, arrows, and symbols
 
 | Group | Commands |
 | --- | --- |
-| Binary operators | `+`, `-` (`−`), `*`, `/`, `\pm` (`±`), `\mp` (`∓`), `\times` (`×`), `\div` (`÷`), `\cdot` (`·`), `\cup` (`∪`), `\cap` (`∩`) |
-| Relations | `=`, `<`, `>`, `:`, `\le` / `\leq` (`≤`), `\ge` / `\geq` (`≥`), `\ne` / `\neq` (`≠`), `\approx` (`≈`), `\equiv` (`≡`), `\sim` (`~`), `\in` (`∈`), `\notin` (`∉`), `\subset` (`⊂`), `\subseteq` (`⊆`) |
-| Arrows | `\to` / `\rightarrow` (`→`), `\leftarrow` (`←`), `\Rightarrow` (`⇒`), `\Leftarrow` (`⇐`), `\Leftrightarrow` (`⇔`) |
-| Miscellaneous | `\infty` (`∞`), `\partial` (`∂`), `\nabla` (`∇`), `\forall` (`∀`), `\exists` (`∃`), `\emptyset` (`∅`), `\dots` / `\ldots` (`…`), `\cdots` (`⋯`), `\degree` (`°`) |
-
-`\sim` currently maps to ASCII `~` because Roblox's automatic font fallback finds no glyph for U+223C (`∼`) and renders a crossed box.
-Roblox bundles U+223C only in Guru and does not fall back to Guru automatically.
+| Binary operators | `+`, `-` (`−`), `*`, `/`, `\pm` (`±`), `\mp` (`∓`), `\times` (`×`), `\div` (`÷`), `\cdot` (`·`), `\circ` (`∘`), `\ast` (`∗`), `\bullet` (`•`), `\cup` (`∪`), `\cap` (`∩`), `\setminus` (`∖`), `\land` / `\wedge` (`∧`), `\lor` / `\vee` (`∨`) |
+| Relations | `=`, `<`, `>`, `:`, `\le` / `\leq` (`≤`), `\ge` / `\geq` (`≥`), `\ll` (`≪`), `\gg` (`≫`), `\ne` / `\neq` (`≠`), `\approx` (`≈`), `\equiv` (`≡`), `\sim` (`∼`), `\simeq` (`≃`), `\cong` (`≅`), `\propto` (`∝`), `\in` (`∈`), `\notin` (`∉`), `\ni` (`∋`), `\subset` (`⊂`), `\subseteq` (`⊆`), `\supset` (`⊃`), `\supseteq` (`⊇`), `\mid` (`∣`), `\parallel` (`∥`), `\perp` (`⊥`), `\therefore` (`∴`), `\because` (`∵`) |
+| Arrows | `\to` / `\rightarrow` (`→`), `\leftarrow` (`←`), `\leftrightarrow` (`↔`), `\uparrow` (`↑`), `\downarrow` (`↓`), `\Rightarrow` / `\implies` (`⇒`), `\Leftarrow` (`⇐`), `\Leftrightarrow` / `\iff` (`⇔`) |
+| Miscellaneous | `\infty` (`∞`), `\partial` (`∂`), `\nabla` (`∇`), `\forall` (`∀`), `\exists` (`∃`), `\emptyset` / `\varnothing` (`∅`), `\neg` / `\lnot` (`¬`), `\angle` (`∠`), `\triangle` (`△`), `\hbar` (`ℏ`), `\ell` (`ℓ`), `\dots` / `\ldots` (`…`), `\cdots` (`⋯`), `\vdots` (`⋮`), `\ddots` (`⋱`), `\degree` (`°`), and `\prime` (`′`) for a superscript, as in `f^{\prime}` |
 
 ### Upright functions, text, spaces, and escaped literals
 
@@ -35,8 +34,10 @@ Roblox bundles U+223C only in Guru and does not fall back to Guru automatically.
 - **Custom operator names:** `\operatorname{name}` renders `name` with `style = "op"` (spaces inside the braces are ignored).
 - **Upright text vs upright math:**
   - `\text{if } x > 0` preserves spaces between words (collapsing whitespace runs to single spaces) and renders upright plain text.
-  - `\mathrm{kg}` ignores spaces, groups adjacent letters, digits, and lowercase Greek letters into one upright label, and still parses math syntax inside the braces (for example `\mathrm{m/s^2}`).
-- **Explicit spaces:** `~`, `\ ` (backslash followed by space), `\,`, `\:`, and `\;` each emit one space; `\quad` emits four spaces; `\qquad` emits eight spaces.
+  - `\mathrm{kg}` ignores spaces, draws adjacent letters, digits, and lowercase Greek letters as one upright word, and still parses math syntax inside the braces (for example `\mathrm{m/s^2}`).
+  - Numbers and Greek letters have a font of their own, so a word that mixes them is made of several labels: `CO2` is `CO` and `2`.
+- **Explicit spaces:** `~`, `\ ` (backslash followed by space), `\,`, `\:`, and `\;` each emit one space; `\quad` is five spaces, which is one em in the default font, and `\qquad` is ten.
+  `\!`, a negative space in LaTeX, is read and has no effect.
 - **Escaped literals:** `\{` (`{`), `\}` (`}`), `\%` (`%`), `\_` (`_`), `\&` (`&`), `\#` (`#`), `\$` (`$`), `\|` (`‖`).
 
 ## TeX spacing and syntax rules

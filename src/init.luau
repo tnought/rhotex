@@ -7,6 +7,7 @@ local MathLayout = require("@self/MathLayout")
 local MathRenderer = require("@self/MathRenderer")
 
 export type Box = MathLayout.Box
+export type Fonts = MathLayout.Fonts
 export type MeasureFallbackFn = MathLayout.MeasureFallbackFn
 export type RenderContext = MathRenderer.RenderContext
 export type RenderHandler = MathRenderer.RenderHandler

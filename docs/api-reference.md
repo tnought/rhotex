@@ -9,6 +9,7 @@ Most callers only need the top-level `RhoTeX` module (`src/init.luau`); the lowe
 
 ```luau
 export type Box = MathLayout.Box
+export type Fonts = MathLayout.Fonts
 export type MeasureFallbackFn = MathLayout.MeasureFallbackFn
 export type RenderContext = MathRenderer.RenderContext
 export type RenderHandler = MathRenderer.RenderHandler
@@ -34,7 +35,7 @@ function RhoTeX.render(container: Instance, tex: string, options: RenderOptions?
 Parses `tex`, lays out the AST, renders the box tree into Roblox `GuiObject` instances, parents the root `GuiObject` to `container`, and returns a `View`.
 
 - Never throws on malformed LaTeX; issues are returned in `view.errors`.
-- May yield on the first call for an uncached font when using the default `TextService` measurer.
+- May yield whenever the default `TextService` measurer meets a text whose width isn't cached, and for longest while a font loads.
 - Snapshots `options.color` and active renderer handlers before layout begins.
 - Uses `options.measureFallback` if supplied; otherwise uses the measurer registered with `RhoTeX.registerRenderer("Fallback", ...)`, if any.
 
@@ -158,6 +159,15 @@ export type FallbackMetrics = {
 
 export type MeasureFallbackFn = (rawTex: string, fontSize: number) -> FallbackMetrics?
 
+export type Fonts = {
+	normal: FontSpec?,
+	italic: FontSpec?,
+	op: FontSpec?,
+	mono: FontSpec?,
+	digit: FontSpec?, -- numbers, in the normal font if only that one is given
+	symbol: FontSpec?, -- Greek letters and the signs most text fonts lack
+}
+
 export type LayoutOptions = {
 	fontSize: number?,
 	minFontSize: number?,
@@ -165,12 +175,7 @@ export type LayoutOptions = {
 	scriptScale: number?,
 	ascentRatio: number?,
 	mathAxisRatio: number?,
-	fonts: {
-		normal: FontSpec?,
-		italic: FontSpec?,
-		op: FontSpec?,
-		mono: FontSpec?,
-	}?,
+	fonts: Fonts?,
 	measureText: MeasureFn?,
 	measureFallback: MeasureFallbackFn?,
 }
@@ -180,7 +185,7 @@ export type LayoutOptions = {
 
 - `MathLayout.layout(ast: AstNode, options: LayoutOptions?): Box` — Computes coordinates (`x`, `y`, `width`, `ascent`, `descent`) for every box in the AST. Currently lays out `Glyph`, `Row`, `Frac`, `Script`, and `Fallback`, and routes `Sqrt`, `Delim`, `BigOp`, and `Matrix` through `layoutFallback` until Phase 2 layout lands.
 - `MathLayout.resolveFontFace(spec: FontSpec): Font` — Returns `spec.fontFace` when set, otherwise builds `Font.new(spec.family, spec.weight or Enum.FontWeight.Regular, spec.style or Enum.FontStyle.Normal)`.
-- `MathLayout.newCachedMeasure(measure: RawMeasureFn): (MeasureFn, () -> ())` — Wraps a `RawMeasureFn` with a `4096`-entry cache and returns `(cachedMeasure, clearCache)`. Failed (`nil`) measurements fall back to `{ width = math.ceil(utf8Len * fontSize * 55 / 100), height = fontSize }` without caching.
+- `MathLayout.newCachedMeasure(measure: RawMeasureFn, mayChange: ((text: string, font: Font) -> boolean)?): (MeasureFn, () -> ())` — Wraps a `RawMeasureFn` with a `4096`-entry cache and returns `(cachedMeasure, clearCache)`. Failed (`nil`) measurements fall back to `{ width = math.ceil(utf8Len * fontSize * 55 / 100), height = fontSize }` without caching. A width for which `mayChange(text, font)` returns `true` is used once and measured again next time; the built-in measurer says so for text with a sign that the font may lack (see [Configuration](configuration.md#text-measurement-and-caching)).
 - `MathLayout.clearCache(): ()` — Clears the built-in `TextService` measurement cache.
 
 ---

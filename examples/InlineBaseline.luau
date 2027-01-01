@@ -7,7 +7,8 @@ local TextService = game:GetService("TextService")
 local RhoTeX = require("../src")
 
 local ASCENT_RATIO = 0.78
-local TEXT_FONT = Font.new("rbxasset://fonts/families/Merriweather.json")
+-- The font RhoTeX uses for letters, so the words match the formula.
+local TEXT_FONT = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Light)
 
 export type InlineOptions = {
 	fontSize: number?,

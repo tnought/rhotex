@@ -115,6 +115,14 @@ local GREEK_AND_SYMBOLS: { [string]: { text: string, style: GlyphStyle } } = {
 	times = { text = "×", style = "normal" },
 	div = { text = "÷", style = "normal" },
 	cdot = { text = "·", style = "normal" },
+	circ = { text = "∘", style = "normal" },
+	ast = { text = "∗", style = "normal" },
+	bullet = { text = "•", style = "normal" },
+	land = { text = "∧", style = "normal" },
+	wedge = { text = "∧", style = "normal" },
+	lor = { text = "∨", style = "normal" },
+	vee = { text = "∨", style = "normal" },
+	setminus = { text = "∖", style = "normal" },
 	le = { text = "≤", style = "normal" },
 	leq = { text = "≤", style = "normal" },
 	ge = { text = "≥", style = "normal" },
@@ -123,13 +131,28 @@ local GREEK_AND_SYMBOLS: { [string]: { text: string, style: GlyphStyle } } = {
 	neq = { text = "≠", style = "normal" },
 	approx = { text = "≈", style = "normal" },
 	equiv = { text = "≡", style = "normal" },
-	sim = { text = "~", style = "normal" }, -- Roblox finds no fallback for U+223C (only Guru ships it)
+	sim = { text = "∼", style = "normal" },
+	simeq = { text = "≃", style = "normal" },
+	cong = { text = "≅", style = "normal" },
+	propto = { text = "∝", style = "normal" },
+	ll = { text = "≪", style = "normal" },
+	gg = { text = "≫", style = "normal" },
+	mid = { text = "∣", style = "normal" },
+	parallel = { text = "∥", style = "normal" },
+	perp = { text = "⊥", style = "normal" },
+	therefore = { text = "∴", style = "normal" },
+	because = { text = "∵", style = "normal" },
 	to = { text = "→", style = "normal" },
 	rightarrow = { text = "→", style = "normal" },
 	leftarrow = { text = "←", style = "normal" },
+	leftrightarrow = { text = "↔", style = "normal" },
+	uparrow = { text = "↑", style = "normal" },
+	downarrow = { text = "↓", style = "normal" },
 	Rightarrow = { text = "⇒", style = "normal" },
 	Leftarrow = { text = "⇐", style = "normal" },
 	Leftrightarrow = { text = "⇔", style = "normal" },
+	implies = { text = "⇒", style = "normal" },
+	iff = { text = "⇔", style = "normal" },
 	infty = { text = "∞", style = "normal" },
 	partial = { text = "∂", style = "normal" },
 	nabla = { text = "∇", style = "normal" },
@@ -137,14 +160,27 @@ local GREEK_AND_SYMBOLS: { [string]: { text: string, style: GlyphStyle } } = {
 	exists = { text = "∃", style = "normal" },
 	["in"] = { text = "∈", style = "normal" },
 	notin = { text = "∉", style = "normal" },
+	ni = { text = "∋", style = "normal" },
 	subset = { text = "⊂", style = "normal" },
 	subseteq = { text = "⊆", style = "normal" },
+	supset = { text = "⊃", style = "normal" },
+	supseteq = { text = "⊇", style = "normal" },
 	cup = { text = "∪", style = "normal" },
 	cap = { text = "∩", style = "normal" },
 	emptyset = { text = "∅", style = "normal" },
+	varnothing = { text = "∅", style = "normal" },
+	neg = { text = "¬", style = "normal" },
+	lnot = { text = "¬", style = "normal" },
+	angle = { text = "∠", style = "normal" },
+	triangle = { text = "△", style = "normal" },
+	prime = { text = "′", style = "normal" },
+	hbar = { text = "ℏ", style = "normal" },
+	ell = { text = "ℓ", style = "normal" },
 	dots = { text = "…", style = "normal" },
 	ldots = { text = "…", style = "normal" },
 	cdots = { text = "⋯", style = "normal" },
+	vdots = { text = "⋮", style = "normal" },
+	ddots = { text = "⋱", style = "normal" },
 	degree = { text = "°", style = "normal" },
 }
 
@@ -192,14 +228,15 @@ local MATRIX_DELIMS: { [string]: string } = {
 	Vmatrix = "‖‖",
 }
 
--- In the default font a space is a quarter of an em, so \quad (one em) is four of them.
+-- In the default font a space is a fifth of an em, so \quad (one em) is five of them.
 local SPACE_COMMANDS: { [string]: string } = {
 	[" "] = " ",
 	[","] = " ",
 	[";"] = " ",
 	[":"] = " ",
-	quad = "    ",
-	qquad = "        ",
+	["!"] = "", -- a negative space in LaTeX
+	quad = string.rep(" ", 5),
+	qquad = string.rep(" ", 10),
 }
 
 local ESCAPED_LITERALS: { [string]: string } = {
@@ -582,7 +619,7 @@ parseAtom = function(state: ParserState): AstNode
 	elseif tok.kind == "command" then
 		local name = tok.value
 
-		if name == "frac" or name == "dfrac" or name == "tfrac" then
+		if name == "frac" or name == "dfrac" or name == "tfrac" or name == "cfrac" then
 			state.depth += 1
 			local num = parseArg(state)
 			local den = parseArg(state)
@@ -795,6 +832,9 @@ parseRow = function(state: ParserState, stopOnRBrack: boolean): AstNode
 end
 
 local MathParser = {}
+
+-- For the specs, which check something about every command.
+MathParser.symbols = GREEK_AND_SYMBOLS
 
 function MathParser.parse(tex: string, options: ParseOptions?): ParseResult
 	local maxDepth = if options and options.maxDepth then options.maxDepth else DEFAULT_MAX_DEPTH

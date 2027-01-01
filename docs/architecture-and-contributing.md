@@ -40,8 +40,7 @@ Key hooks already reserved in the codebase:
 
 - **Dispatch point:** The bottom of `layoutNode` in `src/MathLayout.luau` currently turns `Sqrt`, `Delim`, `BigOp`, and `Matrix` into `Fallback` boxes. Phase 2 layout rules slot directly into `layoutNode` ahead of that fallback branch.
 - **Reserved `BoxKind` variants:** `MathLayout.BoxKind` already defines `"Path"` and `"SliceGlyph"` alongside `"Group" | "Text" | "Rule" | "Fallback"`, so new render handlers can be added to `MathRenderer` without breaking downstream type annotations.
-- **Missing Roblox glyphs:** Roblox's automatic font fallback lacks glyphs for `∼`, `⋃`, `⋂`, `⟨`, `⟩`, `⌊`, `⌋`, `⌈`, and `⌉`, so those require shape drawing or explicit font selection (`∼` is bundled only in Guru, and `⟨ ⟩` only in Montserrat, Nunito, and Oswald, none of which Roblox falls back to automatically; the other six are in no bundled Studio font). Phase 2 prefers `Path2D` first over 9-sliced `ImageLabel` assets so the package stays asset-upload-free whenever possible.
-- **Open typography choice:** Merriweather's old-style digits (`3 4 5 7 9`) are still under review (options: keep Merriweather, mix `Guru` digits with Merriweather letters, or switch default fonts to Source Sans Pro).
+- **Missing Roblox glyphs:** Roblox's automatic font fallback lacks glyphs for `⋃`, `⋂`, `⟨`, `⟩`, `⌊`, `⌋`, `⌈`, and `⌉`, so those require shape drawing or explicit font selection (`⟨ ⟩` are bundled only in Montserrat, Nunito, and Oswald, none of which Roblox falls back to automatically; the other six are in no bundled Studio font). Phase 2 prefers `Path2D` first over 9-sliced `ImageLabel` assets so the package stays asset-upload-free whenever possible.
 
 ## Toolchain and local testing
 

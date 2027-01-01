@@ -1,5 +1,5 @@
 --!strict
--- Compares Merriweather's old-style digits against Source Sans Pro lining digits,
+-- Compares the default fonts with Merriweather's old-style digits and with Source Sans Pro,
 -- shows Creator Store Font.fromId FontSpec construction, and styles fraction bars
 -- with a scoped custom "Rule" renderer.
 
@@ -7,15 +7,11 @@ local RhoTeX = require("../src")
 local MathLayout = require("../src/MathLayout")
 
 local SOURCE_SANS = "rbxasset://fonts/families/SourceSansPro.json"
+local MERRIWEATHER = "rbxasset://fonts/families/Merriweather.json"
 
 local TypographyAndRules = {}
 
-function TypographyAndRules.makeSourceSansFonts(): {
-	normal: MathLayout.FontSpec?,
-	italic: MathLayout.FontSpec?,
-	op: MathLayout.FontSpec?,
-	mono: MathLayout.FontSpec?,
-}
+function TypographyAndRules.makeSourceSansFonts(): RhoTeX.Fonts
 	return {
 		normal = { family = SOURCE_SANS },
 		italic = { family = SOURCE_SANS, style = Enum.FontStyle.Italic },
@@ -119,14 +115,22 @@ function TypographyAndRules.mount(container: Instance): () -> ()
 
 	local ink = Color3.fromRGB(242, 245, 252)
 
-	addCard(1, "Default Merriweather (notice old-style 3, 4, 5, 7, 9)", function(stage)
+	addCard(1, "Default fonts: Merriweather letters with Guru digits", function(stage)
 		return RhoTeX.render(stage, [[c = 299{,}792{,}458\;\mathrm{m/s}]], {
 			fontSize = 32,
 			color = ink,
 		})
 	end)
 
-	addCard(2, "Source Sans Pro lining digits (uniform baseline)", function(stage)
+	addCard(2, "fonts.digit = Merriweather (old-style 3, 4, 5, 7, 9)", function(stage)
+		return RhoTeX.render(stage, [[c = 299{,}792{,}458\;\mathrm{m/s}]], {
+			fontSize = 32,
+			color = ink,
+			fonts = { digit = { family = MERRIWEATHER, weight = Enum.FontWeight.Light } },
+		})
+	end)
+
+	addCard(3, "Source Sans Pro for letters and digits", function(stage)
 		return RhoTeX.render(stage, [[c = 299{,}792{,}458\;\mathrm{m/s}]], {
 			fontSize = 32,
 			color = ink,
@@ -134,7 +138,7 @@ function TypographyAndRules.mount(container: Instance): () -> ()
 		})
 	end)
 
-	addCard(3, "Compact scales (fracScale = 0.72, scriptScale = 0.62) + rounded cyan Rule", function(stage)
+	addCard(4, "Compact scales (fracScale = 0.72, scriptScale = 0.62) + rounded cyan Rule", function(stage)
 		return TypographyAndRules.withStyledFractionBar(Color3.fromRGB(76, 196, 255), function()
 			return RhoTeX.render(stage, [[D_{\mathrm{net}} = D_{\mathrm{raw}} \cdot \frac{100}{100 + A}]], {
 				fontSize = 32,

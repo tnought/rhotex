@@ -10,7 +10,7 @@ Numeric options that are omitted or `NaN` fall back to their defaults.
 | --- | --- | --- | --- |
 | `fontSize` | `number?` | `24` | Base text size in pixels, rounded and clamped to `1–100` (Roblox draws text up to 100 px). |
 | `color` | `Color3?` | `Color3.new(0, 0, 0)` | Color for glyphs, fallback text, and fraction bars. |
-| `fonts` | `table?` | Merriweather (`normal`, `italic`, `op`) and Roboto Mono (`mono`) | Partial table overriding any of `normal`, `italic`, `op`, or `mono` with a `FontSpec`. Omitted entries keep their defaults. |
+| `fonts` | `RhoTeX.Fonts?` | Merriweather Light (`normal`, `italic`, `op`), Guru (`digit`, `symbol`), and Roboto Mono (`mono`) | Partial table overriding any of `normal`, `italic`, `op`, `digit`, `symbol`, or `mono` with a `FontSpec`. Omitted entries keep their defaults, except that numbers follow your `normal` font when you leave out `digit`. |
 | `minFontSize` | `number?` | `8` | Minimum pixel size for scripts and nested fractions, rounded and clamped to `1–100`. |
 | `fracScale` | `number?` | `0.85` | Numerator and denominator size relative to the surrounding text size. |
 | `scriptScale` | `number?` | `0.7` | Superscript and subscript size relative to the base text size. |
@@ -34,18 +34,35 @@ export type FontSpec = {
 }
 ```
 
-- `normal` is used for digits, operators, relations, `\text`, `\mathrm`, and uppercase Greek letters.
-- `italic` is used for ASCII variables and lowercase Greek letters.
-- `op` is used for upright function names (`\sin`, `\lim`, `\operatorname{...}`).
-- `mono` is used for `Fallback` placeholders and unsupported raw TeX.
+- `normal` draws `\text`, `\mathrm`, brackets, `+`, `=`, and the signs `− ± × ÷ · ≤ ≥ ≠ ≈ → ← ↔ ↑ ↓ ∞ ∂ ∅ ¬ ℓ … °`.
+- `italic` draws the letters typed in math.
+- `op` draws function names (`\sin`, `\lim`, `\operatorname{...}`).
+- `digit` draws numbers. If you set `normal` but not `digit`, numbers follow your `normal` font.
+- `symbol` draws Greek letters and the signs that most text fonts lack, such as `∈`, `∪`, `⇒` and `∼`.
+- `mono` draws commands that RhoTeX doesn't support, as their source code.
 - When `fontFace` is provided, `MathLayout.resolveFontFace` returns it directly and ignores `family`, `weight`, and `style`. Use `fontFace = Font.fromId(...)` to pass Creator Store fonts (keep `family` set to a string to satisfy `--!strict`, for example `family = ""`).
 
 ## Choosing fonts for digits and symbols
 
-Roblox's built-in **Merriweather** uses old-style figures, so `3`, `4`, `5`, `7`, and `9` dip below the baseline.
-Roblox exposes no OpenType lining-figure toggle to change that.
+Numbers and signs are drawn in Roblox's built-in **Guru**.
+Its digits are all equally wide, so a number that counts up doesn't make the formula shake.
+Its `3`, `5`, `7` and `9` reach a little below the line, at most half as far as Merriweather's do.
 
-**Source Sans Pro** and **Roboto** provide full-height lining digits and align cleanly with the default `ascentRatio` (`0.78`) and `mathAxisRatio` (`0.25`):
+To get the look RhoTeX had before, give it Merriweather's regular weight.
+Numbers then follow your `normal` font.
+This also avoids a download: the Light weight isn't shipped with Roblox (see [Getting started](getting-started.md#client-vs-server-behavior-and-yielding)).
+
+```luau
+local family = "rbxasset://fonts/families/Merriweather.json"
+
+local merriweatherRegular: RhoTeX.Fonts = {
+	normal = { family = family },
+	italic = { family = family, style = Enum.FontStyle.Italic },
+	op = { family = family },
+}
+```
+
+**Source Sans Pro** and **Roboto** have full-height digits and fit the default `ascentRatio` (`0.78`) and `mathAxisRatio` (`0.25`):
 
 ```luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -63,9 +80,6 @@ local function renderSpeedOfLight(container: Instance)
 	})
 end
 ```
-
-Note on `\sim`: Roblox's automatic font fallback finds no glyph for U+223C (`∼`) and shows a crossed box, so the parser maps `\sim` to ASCII `~`.
-Among Roblox's bundled fonts, only Guru ships U+223C, and Roblox does not fall back to it automatically.
 
 ### Creator Store fonts (`Font.fromId`) and custom scales
 
@@ -93,13 +107,18 @@ local function renderCompactFormula(container: Instance, creatorFontAssetId: num
 end
 ```
 
-See [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) for a live Studio comparison of Merriweather vs Source Sans Pro alongside custom fraction bars.
+See [`examples/TypographyAndRules.luau`](../examples/TypographyAndRules.luau) for a live Studio comparison of the default fonts with Merriweather's digits and with Source Sans Pro, next to custom fraction bars.
 
 ## Text measurement and caching
 
 By default, `MathLayout` measures unique `(font, fontSize, text)` combinations via `TextService:GetTextBoundsAsync()` (`GetTextBoundsParams` with `Width = 0`, `RichText = false`) and caches up to `4096` entries.
 When the cache reaches `4096` entries, it clears itself automatically.
 
+A width is cached only if RhoTeX knows that the font has every sign in the text: plain ASCII in any font, and its own signs in Merriweather and Guru.
+Anything else, such as an `é` or a `×` in Source Sans Pro, is measured again for each formula.
+The reason is that Roblox draws a sign the font lacks in another font, and gives a wrong width until that one has loaded.
+So the first formula with a word in Thai or Hindi, for example, can have wrong gaps, and it's right the next time it's drawn.
+
 - **Manual cache clearing:** Call `MathLayout.clearCache()` from `ReplicatedStorage.RhoTeX.MathLayout` if you need to flush cached metrics manually.
-- **Custom cached measurer:** Wrap any custom `RawMeasureFn` with `MathLayout.newCachedMeasure(rawMeasure)` to get a `(MeasureFn, () -> ())` pair sharing the same `4096`-entry cache and fallback width estimate.
+- **Custom cached measurer:** Wrap any custom `RawMeasureFn` with `MathLayout.newCachedMeasure(rawMeasure, mayChange)` to get a `(MeasureFn, () -> ())` pair with the same `4096`-entry limit and fallback width estimate. `mayChange(text, font)` is optional: a width for which it returns `true` is used once and measured again next time.
 - **Bypassing measurement:** Pass a lightweight `measureText` function (for example returning `{ width = 0, height = 0 }`) when you only need to inspect the box tree on the server, such as extracting drawn text for Roblox text filtering (see [Player input safety](player-input-safety.md)).
