@@ -81,6 +81,8 @@ Set `ZIndexBehavior = Enum.ZIndexBehavior.Sibling` on script-created `ScreenGui`
 
 ![RhoTeX Studio showcase showing the eight-tab sidebar and the Game UI formula gallery](docs/showcase.png)
 
+<sub>Studio showcase (<code>examples.project.json</code>): tab 2, Game UI formula gallery.</sub>
+
 Runnable `--!strict` Luau scripts live in [`examples/`](examples/) and are checked by CI (formatting, linting, strict types under both solvers, and Rojo build):
 
 - **2D UI**: [`FormulaGallery.luau`](examples/FormulaGallery.luau), [`ReactiveFormulaCard.luau`](examples/ReactiveFormulaCard.luau), and [`InlineBaseline.luau`](examples/InlineBaseline.luau)
