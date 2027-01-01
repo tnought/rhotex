@@ -1,5 +1,6 @@
 {
   "name": "rhotex-examples",
+  "globIgnorePaths": ["examples/studio"],
   "tree": {
     "$className": "DataModel",
     "Workspace": {
@@ -30,19 +31,7 @@
           "$path": "src"
         },
         "examples": {
-          "$className": "Folder",
-          "FitFormula": { "$path": "examples/FitFormula.luau" },
-          "FormulaGallery": { "$path": "examples/FormulaGallery.luau" },
-          "GameScreens": { "$path": "examples/GameScreens.luau" },
-          "ReactiveFormulaCard": { "$path": "examples/ReactiveFormulaCard.luau" },
-          "InlineBaseline": { "$path": "examples/InlineBaseline.luau" },
-          "TypographyAndRules": { "$path": "examples/TypographyAndRules.luau" },
-          "CustomFallbackRenderer": { "$path": "examples/CustomFallbackRenderer.luau" },
-          "WorldChalkboard": { "$path": "examples/WorldChalkboard.luau" },
-          "PlayerFormulaBoardServer": { "$path": "examples/PlayerFormulaBoardServer.luau" },
-          "PlayerFormulaBoardClient": { "$path": "examples/PlayerFormulaBoardClient.luau" },
-          "HeadlessValidation": { "$path": "examples/HeadlessValidation.luau" },
-          "StudioShowcase": { "$path": "examples/StudioShowcase.luau" }
+          "$path": "examples"
         }
       },
       "SubmitFormula": { "$className": "RemoteEvent" },
