@@ -757,13 +757,14 @@ runTest("script: a deeper base lowers the subscript baseline", function()
 	assertTrue(drop("{\\frac{a}{b}}_2") > drop("x_2"), "drop below a fraction")
 end)
 
-runTest("script: an italic base shifts only the superscript and an upright base shifts neither", function()
-	local italic = childrenOf(layout("x^2_3"))
-	local upright = childrenOf(layout("1^2_3"))
-	assertEq(italic[2].x - italic[1].width, 2, "italic sup")
-	assertEq(italic[3].x - italic[1].width, 1, "italic sub")
-	assertEq(upright[2].x - upright[1].width, 1, "upright sup")
-	assertEq(upright[3].x - upright[1].width, 1, "upright sub")
+runTest("script: a letter that leans shifts only its superscript, and others shift neither", function()
+	local shifts: { [string]: number } =
+		{ ["W^2_3"] = 2, ["x^2_3"] = 1, ["1^2_3"] = 1, ["\\text{W}^2_3"] = 1 }
+	for tex, shift in shifts do
+		local parts = childrenOf(layout(tex))
+		assertEq(parts[2].x - parts[1].width, shift, "superscript in " .. tex)
+		assertEq(parts[3].x - parts[1].width, 1, "subscript in " .. tex)
+	end
 end)
 
 runTest("script: scripts keep a minimum distance from the baseline of a flat base", function()

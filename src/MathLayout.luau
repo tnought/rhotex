@@ -1053,6 +1053,9 @@ local function layoutScripts(
 	return supBox, subBox, size
 end
 
+-- Italic letters that lean over their right edge, so a superscript needs more room.
+local LEANING = { f = true, F = true, T = true, U = true, V = true, W = true, X = true, Y = true }
+
 local function layoutScript(
 	node: MathParser.ScriptNode,
 	fontSize: number,
@@ -1067,9 +1070,9 @@ local function layoutScript(
 	end
 
 	local x = baseBox.width + em(fontSize, 0.04, 1)
-	local isItalic = base.kind == "Glyph" and base.style == "italic"
+	local leans = base.kind == "Glyph" and base.style == "italic" and LEANING[base.text]
 	return attachScripts(baseBox, supBox, subBox, {
-		supX = x + (if isItalic then em(fontSize, 0.06, 1) else 0),
+		supX = x + (if leans then em(fontSize, 0.06, 1) else 0),
 		subX = x,
 		supDrop = math.round(scriptSize * 0.55),
 		subDrop = math.round(scriptSize * 0.15),
