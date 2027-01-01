@@ -99,8 +99,9 @@ local function showTwo(order: { number }, beforeFonts: ((slot: formulaSlot.Formu
 		beforeFonts(slot)
 	end
 	for _, i in order do
-		coroutine.resume(waiting[i])
-		assertEq(coroutine.status(waiting[i]), "dead", "drawn")
+		local ok, problem = coroutine.resume(waiting[i])
+		assertEq(problem, nil, "error")
+		assertEq(ok and coroutine.status(waiting[i]), "dead", "drawn")
 	end
 	return stage:GetChildren()
 end

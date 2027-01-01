@@ -48,13 +48,19 @@ roblox.implementMethod("Frame", "GetPropertyChangedSignal", function(): any
 	return { Connect = function() end }
 end)
 for _, class in { "Frame", "TextLabel" } do
-	roblox.implementProperty(class, "AbsoluteSize", function(): any
-		return roblox.Vector2.new(400, 100)
-	end, function() end)
 	roblox.implementProperty(class, "Destroying", function(): any
 		return { Once = function() end }
 	end, function() end)
 end
+ROBLOX_GLOBALS.Instance = {
+	new = function(class: string): any
+		local object = roblox.Instance.new(class)
+		if object:IsA("GuiObject") then
+			object.AbsoluteSize = roblox.Vector2.new(400, 100)
+		end
+		return object
+	end,
+}
 
 local function parentOf(path: string): string
 	return string.match(path, "^(.*)/[^/]+$") or "."
