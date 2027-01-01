@@ -215,6 +215,15 @@ for _, close in { ")", "]", "\\}", "!", "?" } do
 	checkGaps("=" .. close .. "\\sin", { 0, 3 })
 end
 
+-- A bracket on its own gives its own side, which tells a sign from an operator. \\left...\\right is TeX's "inner".
+checkGaps("\\lfloor-x\\rfloor-y", { 0, 0, 0, 5, 5 })
+checkGaps("\\lvert-x\\rvert-y", { 0, 0, 0, 5, 5 })
+checkGaps("\\vert-x", { 5, 5 })
+checkGaps("\\bigl(-x\\bigr)-y", { 0, 0, 0, 5, 5 })
+checkGaps("a\\bigm|b", { 5, 5 })
+checkGaps("a\\big|b", { 0, 0 })
+checkGaps("2\\left(x\\right)+\\left(y\\right)^2z", { 3, 5, 5, 3 })
+
 checkGaps("a\\,+b", { 0, 5, 5 })
 checkGaps("\\quad-x", { 0, 0 })
 checkGaps("x+\\quad =", { 0, 0, 5 })
@@ -771,7 +780,6 @@ for _, tex in { "x^2_3", "x^{\\frac{a}{b}}_{\\frac{c}{d}}" } do
 end
 
 local placeholders: { [string]: string } = {
-	["\\left(a\\right)"] = "[Delim]",
 	["\\sum_{i=1}^{n}"] = "[BigOp]",
 	["\\begin{pmatrix}1&2\\end{pmatrix}"] = "[Matrix]",
 }
@@ -881,6 +889,155 @@ runTest("root: a tree made by hand needs no source", function()
 	assertEq(MathLayout.layout(root, { measureText = fakeMeasure }).width, layout("\\sqrt{x}").width, "width")
 end)
 
+local function glyph(text: string): MathParser.AstNode
+	return { kind = "Glyph", text = text, style = "italic" }
+end
+
+-- Calls `check` for a box and everything in it, with the position of its top left corner.
+local function visit(box: Box, check: (box: Box, x: number, y: number) -> (), x: number?, y: number?)
+	local left, top = (x or 0) + box.x, (y or 0) + box.y
+	check(box, left, top)
+	for _, child in ipairs(box.children or {}) do
+		visit(child, check, left, top)
+	end
+end
+
+-- What is drawn of a box: how far it reaches, and that none of it is empty.
+local function inkOf(box: Box): { left: number, right: number, top: number, bottom: number }
+	local ink = { left = math.huge, right = -math.huge, top = math.huge, bottom = -math.huge }
+	visit(box, function(part, x, y)
+		if part.kind == "Group" then
+			return
+		end
+		assertTrue(part.width >= 1 and height(part) >= 1, part.kind .. " has a size")
+		ink.left, ink.right = math.min(ink.left, x), math.max(ink.right, x + part.width)
+		ink.top, ink.bottom = math.min(ink.top, y), math.max(ink.bottom, y + height(part))
+		local points: { any } = part.payload.points or {}
+		for i, point in ipairs(points) do
+			assertTrue(point.x >= 0 and point.x <= part.width, "x of point " .. i)
+			assertTrue(point.y >= 0 and point.y <= height(part), "y of point " .. i)
+		end
+	end)
+	return ink
+end
+
+local brackets = { "(", ")", "[", "]", "{", "}", "|", "‖", "⟨", "⟩", "⌊", "⌋", "⌈", "⌉", "/" }
+for _, symbol in brackets do
+	runTest("bracket: " .. symbol .. " is centred on the axis at every size and height", function()
+		for size = 1, 100 do
+			for _, scale in { 1.2, 1.8, 2.4, 3, 9 } do
+				local node: MathParser.AstNode =
+					{ kind = "Bracket", symbol = symbol, size = scale, side = "open" }
+				local box = MathLayout.layout(node, { fontSize = size, measureText = fakeMeasure })
+				local ink = inkOf(box)
+				local label = symbol .. " at size " .. size .. " times " .. scale
+				if size > 2 then -- below that, 1.2 is no more than a line of text
+					local middle = (ink.top + ink.bottom) / 2
+					assertTrue(
+						math.abs(box.ascent - middle - math.round(size / 4)) <= 0.5,
+						label .. " centre"
+					)
+					assertEq(ink.bottom - ink.top, math.round(size * scale * 0.95), label .. " height")
+				end
+				assertTrue(ink.left >= 0 and ink.right <= box.width, label .. " width")
+			end
+		end
+	end)
+end
+
+runTest("bracket: content no taller than a line gets the font's own bracket", function()
+	for _, symbol in { "(", ")", "[", "]", "{", "}", "|", "‖", "/" } do
+		local parts = childrenOf(MathLayout.layout({
+			kind = "Delim",
+			left = symbol,
+			right = "",
+			body = glyph("x"),
+		}, { measureText = fakeMeasure }))
+		assertEq(parts[1].kind, "Text", symbol)
+		assertEq(parts[1].payload.text, symbol, symbol)
+	end
+	assertEq(layout("\\left(x\\right)").width, layout("(x)").width, "as wide as typed brackets")
+	assertEq(height(layout("\\left(x\\right)")), height(layout("(x)")), "and as tall")
+end)
+
+runTest("bracket: signs that no font has are drawn at the size of the text", function()
+	for _, tex in { "\\lfloor", "\\rfloor", "\\lceil", "\\rceil", "\\langle", "\\rangle" } do
+		local box = layout(tex, { fontSize = 40 })
+		visit(box, function(part)
+			assertTrue(part.kind ~= "Text" and part.kind ~= "Fallback", tex .. " is drawn")
+		end)
+		assertEq(height(box), 38, tex .. " height")
+	end
+end)
+
+runTest("bracket: tall content gets brackets that nearly reach its ends", function()
+	for _, size in { 12, 24, 48, 100 } do
+		local box = layout("\\left( x + \\frac{\\frac{a}{b}}{c} \\right]", { fontSize = size })
+		local parts = childrenOf(box)
+		local left, body, right = parts[1], parts[2], parts[3]
+		assertEq(#parts, 3, "parts")
+		assertEq(height(left), height(right), "both are as tall")
+		assertEq(left.y, right.y, "at the same height")
+		assertEq(body.y + body.ascent, box.ascent, "the content keeps its baseline")
+		local axis = math.round(size / 4)
+		local reach = math.max(body.ascent - axis, body.descent + axis)
+		assertTrue(math.abs(2 * reach - height(left) - 0.2 * size) <= 1, "a fifth of an em shorter")
+		assertTrue(body.x >= inkOf(left).right + 2, "room at the left")
+		assertTrue(inkOf(right).left >= body.x + body.width + 2, "room at the right")
+	end
+end)
+
+runTest("bracket: \\middle is as tall as the outer two", function()
+	local parts = childrenOf(layout("\\left\\{ x \\middle| \\frac{a}{b} \\middle/ y \\right\\}"))
+	assertEq(#parts, 7, "three bodies between four brackets")
+	for _, i in { 3, 5, 7 } do
+		assertEq(height(parts[i]), height(parts[1]), "height of bracket " .. i)
+	end
+end)
+
+runTest("bracket: a dot draws nothing and takes no room", function()
+	local box = layout("\\left. \\frac{a}{b} \\right|")
+	local parts = childrenOf(box)
+	assertEq(#parts, 2, "content and one bracket")
+	assertEq(parts[1].x, 0, "no space for the missing one")
+	assertEq(layout("\\big.").width, 0, "on its own")
+end)
+
+runTest("bracket: any other character after \\left is drawn as text", function()
+	local parts = childrenOf(layout("\\left+ \\frac{a}{b} \\right)"))
+	assertEq(parts[1].kind, "Text", "kind")
+	assertEq(parts[1].payload.text, "+", "text")
+end)
+
+runTest("bracket: the drawn character can be read from the boxes, in reading order", function()
+	local function drawnText(box: Box): string
+		local text = box.payload.text or ""
+		for _, child in ipairs(box.children or {}) do
+			text ..= drawnText(child)
+		end
+		return text
+	end
+	local tex = "\\left\\lfloor \\frac{a}{b} \\middle\\| \\frac{c}{d} \\right\\} \\sqrt{e} \\bigl( f \\bigr]"
+	assertEq(drawnText(layout(tex)), "⌊ab‖cd}√e(f]", "text")
+end)
+
+runTest("bracket: boxes measured as nothing still have lines of some size", function()
+	local function zero()
+		return { width = 0, height = 0 }
+	end
+	for _, symbol in brackets do
+		for _, tex in { "\\frac{a}{b}", "x", "" } do
+			local body = MathParser.parse(tex).ast
+			local node: MathParser.AstNode = { kind = "Delim", left = symbol, right = symbol, body = body }
+			visit(MathLayout.layout(node, { measureText = zero }), function(part)
+				if part.kind == "Path" then
+					assertTrue(part.width > 0 and height(part) > 0, symbol .. " around " .. tex)
+				end
+			end)
+		end
+	end
+end)
+
 local function checkGroup(box: Box)
 	if box.kind ~= "Group" then
 		return
@@ -903,7 +1060,15 @@ local function checkGroup(box: Box)
 	end
 end
 
-for _, tex in { "x = \\frac{-b + 4ac}{2a}", "e^{-x^2} + \\sin^2 y", "f(x, y) = \\foo{z} + 1" } do
+for _, tex in
+	{
+		"x = \\frac{-b + 4ac}{2a}",
+		"e^{-x^2} + \\sin^2 y",
+		"f(x, y) = \\foo{z} + 1",
+		"1 - \\left(1 - \\frac{1}{200}\\right)^{300}",
+		"\\left\\lfloor 80 \\middle\\| \\frac{1}{2} \\right\\rceil \\Bigl\\{ x \\Bigr>",
+	}
+do
 	runTest("groups: children fit without overlap in " .. tex, function()
 		local row = layout(tex)
 		assertEq(row.kind, "Group", "formula")

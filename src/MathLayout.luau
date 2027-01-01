@@ -1,6 +1,6 @@
 --!strict
 -- ReplicatedStorage/RhoTeX/MathLayout.luau
--- Layer 2: AST -> coordinate-space BoxTree (Text, Row, Frac, Script, Sqrt, Fallback rules).
+-- Layer 2: AST -> coordinate-space BoxTree (Text, Row, Frac, Script, Sqrt, Delim, Bracket, Fallback rules).
 
 local MathParser = require("./MathParser")
 local MathShapes = require("./MathShapes")
@@ -237,6 +237,18 @@ local COMPOSED: { [string]: { { text: string, x: number, y: number } } } = {
 	["′"] = { { text = "′", x = 0, y = 0.3 } }, -- lower, because it's written as a superscript: f^{\prime}
 }
 
+-- Brackets made of straight rules: whether the upright is at the right, and where it has an arm.
+local SQUARE_BRACKETS: { [string]: { right: boolean, top: boolean, bottom: boolean } } = {
+	["["] = { right = false, top = true, bottom = true },
+	["]"] = { right = true, top = true, bottom = true },
+	["⌊"] = { right = false, top = false, bottom = true },
+	["⌋"] = { right = true, top = false, bottom = true },
+	["⌈"] = { right = false, top = true, bottom = false },
+	["⌉"] = { right = true, top = true, bottom = false },
+}
+-- Brackets that the fonts have, for content no taller than a line of text.
+local FONT_BRACKETS = setOf("()[]{}|‖/")
+
 local MathLayout = {}
 local CACHE_LIMIT = 4096
 
@@ -424,15 +436,15 @@ local function groupBox(width: number, ascent: number, descent: number, children
 	}
 end
 
-local function ruleBox(x: number, y: number, width: number, thickness: number): Box
+local function ruleBox(x: number, y: number, width: number, height: number): Box
 	return {
 		kind = "Rule",
 		x = x,
 		y = y,
 		width = width,
-		ascent = thickness,
+		ascent = height,
 		descent = 0,
-		payload = { thickness = thickness },
+		payload = { thickness = math.min(width, height) },
 		children = nil,
 	}
 end
@@ -558,6 +570,120 @@ local function layoutGlyph(node: MathParser.GlyphNode, fontSize: number, config:
 	return groupBox(width, ascent, descent, boxes)
 end
 
+-- A bracket of any height without space around it, or nil for a character that has no shape here.
+local function drawBracket(symbol: string, height: number, fontSize: number): Box?
+	local thickness = em(fontSize, 0.06, 1) -- as thick as a fraction's rule
+	local square = SQUARE_BRACKETS[symbol]
+	local rules: { Box } = {}
+	local width = thickness
+	if symbol == "|" or symbol == "‖" then
+		table.insert(rules, ruleBox(0, 0, thickness, height))
+		if symbol == "‖" then
+			local second = thickness + em(fontSize, 0.12, 2)
+			table.insert(rules, ruleBox(second, 0, thickness, height))
+			width += second
+		end
+	elseif square ~= nil then
+		-- The arms start beside the upright, so nothing overlaps if a game makes the formula see-through.
+		local arm = em(fontSize, 0.18, 2)
+		local armX = if square.right then 0 else thickness
+		table.insert(rules, ruleBox(if square.right then arm else 0, 0, thickness, height))
+		if square.top then
+			table.insert(rules, ruleBox(armX, 0, arm, thickness))
+		end
+		if square.bottom then
+			table.insert(rules, ruleBox(armX, height - thickness, arm, thickness))
+		end
+		width += arm
+	else
+		local weight = math.max(1, fontSize * 0.07)
+		local points, pathWidth = MathShapes.bracket(symbol, fontSize, height, weight)
+		return if points then pathBox(points, pathWidth, height, weight, symbol) else nil
+	end
+	local box = groupBox(width, height, 0, rules)
+	box.payload.text = symbol -- the character that the rules stand for
+	return box
+end
+
+-- A bracket with the room it needs, centred on the middle of a plus sign. `side` says what it stands beside.
+local function layoutBracket(
+	symbol: string,
+	height: number,
+	side: MathParser.BracketSide | "middle",
+	fontSize: number,
+	config: ResolvedConfig
+): Box
+	if symbol == "" then
+		return groupBox(0, 0, 0, {})
+	end
+	local inText = height <= fontSize and FONT_BRACKETS[symbol]
+	height = math.max(height, em(fontSize, 0.95)) -- as tall as one in the text
+	local bracket = if inText then nil else drawBracket(symbol, height, fontSize)
+	if bracket == nil then
+		return layoutGlyph({ kind = "Glyph", text = symbol, style = "normal" }, fontSize, config)
+	end
+
+	local isBar = symbol == "|" or symbol == "‖"
+	local outside, inside = em(fontSize, 0.08, 1), em(fontSize, if isBar then 0.18 else 0.11, 2)
+	bracket.x = if side == "close" or side == "middle" then inside else outside
+	local right = if side == "open" or side == "middle" then inside else outside
+	local ascent = math.round(height / 2) + em(fontSize, config.mathAxisRatio)
+	return groupBox(bracket.x + bracket.width + right, ascent, height - ascent, { bracket })
+end
+
+-- Puts bodies between brackets, all as tall as the tallest body needs. There is one more bracket than bodies.
+local function layoutFence(
+	symbols: { string },
+	bodies: { Box },
+	fontSize: number,
+	config: ResolvedConfig
+): Box
+	local axis = em(fontSize, config.mathAxisRatio)
+	local reach = 0
+	for _, body in ipairs(bodies) do
+		reach = math.max(reach, body.ascent - axis, body.descent + axis)
+	end
+	-- A little short of the body, as in TeX.
+	local height = math.round(2 * reach - fontSize * 0.2)
+
+	local boxes: { Box } = {}
+	for i, symbol in ipairs(symbols) do
+		if symbol ~= "" then
+			local side: MathParser.BracketSide | "middle" = if i == 1
+				then "open"
+				elseif i == #symbols then "close"
+				else "middle"
+			table.insert(boxes, layoutBracket(symbol, height, side, fontSize, config))
+		end
+		if bodies[i] ~= nil then
+			table.insert(boxes, bodies[i])
+		end
+	end
+	local width = 0
+	for _, box in ipairs(boxes) do
+		box.x = width
+		width += box.width
+	end
+	local ascent, descent = alignBaselines(boxes)
+	return groupBox(width, ascent, descent, boxes)
+end
+
+local function layoutDelim(
+	node: MathParser.DelimNode,
+	fontSize: number,
+	config: ResolvedConfig,
+	style: Style
+): Box
+	local symbols = { node.left }
+	local bodies = { layoutNode(node.body, fontSize, config, style) }
+	for _, part in ipairs(node.rest or {}) do
+		table.insert(symbols, part.symbol)
+		table.insert(bodies, layoutNode(part.body, fontSize, config, style))
+	end
+	table.insert(symbols, node.right)
+	return layoutFence(symbols, bodies, fontSize, config)
+end
+
 local function layoutFallback(
 	rawTex: string,
 	reason: string,
@@ -603,6 +729,10 @@ end
 local function atomClass(node: AstNode): AtomClass?
 	if node.kind == "Script" then
 		return atomClass(node.base)
+	elseif node.kind == "Delim" then
+		return "inner"
+	elseif node.kind == "Bracket" then
+		return node.side
 	elseif node.kind ~= "Glyph" then
 		return "ord"
 	elseif node.style == "op" then
@@ -870,6 +1000,16 @@ layoutNode = function(node: AstNode, fontSize: number, config: ResolvedConfig, s
 		return layoutScript(node, fontSize, config, style)
 	elseif node.kind == "Sqrt" then
 		return layoutSqrt(node, fontSize, config, style)
+	elseif node.kind == "Delim" then
+		return layoutDelim(node, fontSize, config, style)
+	elseif node.kind == "Bracket" then
+		return layoutBracket(
+			node.symbol,
+			math.round(node.size * fontSize * 0.95),
+			node.side,
+			fontSize,
+			config
+		)
 	elseif node.kind == "Fallback" then
 		return layoutFallback(node.rawTex, node.reason, nil, fontSize, config)
 	end

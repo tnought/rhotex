@@ -20,10 +20,11 @@ It uses ordinary Roblox UI objects (`TextLabel`, `Frame` and `Path2D`) with no `
 | --- | --- | --- |
 | Core math | Letters, digits, primes, Greek letters, operators, relations, arrows, functions, `\text`, `\mathrm`, `\operatorname`, spaces, escaped literals | Supported |
 | Structured layout | Fractions (`\frac`, `\dfrac`, `\tfrac`, `\cfrac`), roots (`\sqrt`, `\sqrt[n]`), superscripts, subscripts, TeX spacing | Supported |
-| Phase 2 layout | Stretchy `\left...\right` delimiters, big operators (`\sum`, `\prod`, `\int`, `\bigcup`, `\bigcap`), matrices (`matrix`–`Vmatrix`) | Parsed; layout in progress |
+| Brackets | `\left...\right` with `\middle`, `\big` to `\Bigg`, angle, floor and ceiling brackets | Supported |
+| Phase 2 layout | Big operators (`\sum`, `\prod`, `\int`, `\bigcup`, `\bigcap`), matrices (`matrix`–`Vmatrix`) | Parsed; layout in progress |
 | Extensibility | Custom box renderers via `RhoTeX.registerRenderer` (including `Fallback` measurement) | Supported |
 
-Phase 2 constructs are already parsed into AST nodes with `rawTex` preserved, show placeholders (`[Delim]`, `[BigOp]`, `[Matrix]`) until built-in layout lands, and can be rendered immediately with a custom `Fallback` handler.
+Phase 2 constructs are already parsed into AST nodes with `rawTex` preserved, show placeholders (`[BigOp]`, `[Matrix]`) until built-in layout lands, and can be rendered immediately with a custom `Fallback` handler.
 See [LaTeX support](docs/latex-support.md) for the full command list and [Architecture and contributing](docs/architecture-and-contributing.md) for the Phase 2 layout plan.
 
 ## Install
@@ -66,6 +67,7 @@ view.root.Position = UDim2.fromScale(0.5, 0.5)
 ```
 
 Use `[[ ]]` strings so backslashes stay as typed, and omit surrounding `$` signs.
+If the formula has `]]` in it or ends in `]`, as in `\left[ x \right]`, write `[=[ ... ]=]` around it instead.
 Set `ZIndexBehavior = Enum.ZIndexBehavior.Sibling` on script-created `ScreenGui` containers so raised parent ZIndex values do not hide child labels.
 
 `RhoTeX.render` returns a `View` table:

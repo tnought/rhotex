@@ -46,6 +46,15 @@ local function show(node: MathParser.AstNode): string
 		local sup = if node.sup then "^" .. show(node.sup) else ""
 		local sub = if node.sub then "_" .. show(node.sub) else ""
 		return show(node.base) .. sup .. sub
+	elseif node.kind == "Delim" then
+		local parts = { "⟦" .. node.left, show(node.body) }
+		for _, part in ipairs(node.rest or {}) do
+			table.insert(parts, "¦" .. part.symbol)
+			table.insert(parts, show(part.body))
+		end
+		return table.concat(parts, " ") .. " " .. node.right .. "⟧"
+	elseif node.kind == "Bracket" then
+		return string.format("%s%s*%g", node.side, node.symbol, node.size)
 	elseif node.kind == "Fallback" then
 		return "<" .. node.rawTex .. ">"
 	end
@@ -242,6 +251,7 @@ local commandLists: { [string]: MathParser.GlyphStyle } = {
 	["varnothing ∅ prime ′ hbar ℏ ell ℓ"] = "normal",
 	["infty ∞ partial ∂ nabla ∇ forall ∀ exists ∃ emptyset ∅ dots … ldots … cdots ⋯ degree °"] = "normal",
 	["{ { } } % % _ _ & & # # $ $ | ‖"] = "normal",
+	["lbrace { rbrace } lbrack [ rbrack ] vert | Vert ‖"] = "normal",
 	["sin sin cos cos tan tan cot cot sec sec csc csc arcsin arcsin arccos arccos arctan arctan"] = "op",
 	["sinh sinh cosh cosh tanh tanh log log ln ln exp exp lim lim det det max max min min"] = "op",
 	["gcd gcd mod mod"] = "op",
@@ -290,6 +300,14 @@ runTest("commands: spaces, fractions, big operators, matrices and brackets", fun
 		["\\langle ⟨"] = "\\rangle ⟩",
 		["\\lfloor ⌊"] = "\\rfloor ⌋",
 		["\\lceil ⌈"] = "\\rceil ⌉",
+		["\\lbrace {"] = "\\rbrace }",
+		["\\lbrack ["] = "\\rbrack ]",
+		["\\lvert |"] = "\\rvert |",
+		["\\lVert ‖"] = "\\rVert ‖",
+		["\\vert |"] = "\\Vert ‖",
+		["< ⟨"] = "> ⟩",
+		["⟨ ⟨"] = "⟩ ⟩",
+		["/ /"] = ". ",
 	}
 	for left, right in brackets do
 		local opening, closing = string.split(left, " "), string.split(right, " ")
@@ -298,6 +316,66 @@ runTest("commands: spaces, fractions, big operators, matrices and brackets", fun
 		assertEq((res.ast :: MathParser.DelimNode).left, opening[2], left)
 		assertEq((res.ast :: MathParser.DelimNode).right, closing[2], right)
 	end
+end)
+
+runTest("commands: a bracket on its own knows its side, typed or as a command", function()
+	checkTree("\\lfloor x \\rfloor", "[open⌊*1 /x/ close⌋*1]", 0)
+	checkTree("\\lceil x \\rceil", "[open⌈*1 /x/ close⌉*1]", 0)
+	checkTree("\\langle x \\rangle", "[open⟨*1 /x/ close⟩*1]", 0)
+	checkTree("\\lvert x \\rvert", "[open|*1 /x/ close|*1]", 0)
+	checkTree("\\lVert x \\rVert", "[open‖*1 /x/ close‖*1]", 0)
+	checkTree(
+		"⌊x⌋⌈y⌉⟨z⟩",
+		"[open⌊*1 /x/ close⌋*1 open⌈*1 /y/ close⌉*1 open⟨*1 /z/ close⟩*1]",
+		0
+	)
+	checkTree("|x|", "[| /x/ |]", 0)
+	checkTree("\\lfloor x \\rfloor^2", "[open⌊*1 /x/ close⌋*1^2]", 0)
+end)
+
+runTest("commands: \\big and its larger sizes", function()
+	for name, size in { big = "1.2", Big = "1.8", bigg = "2.4", Bigg = "3" } :: { [string]: string } do
+		checkTree("\\" .. name .. "(", "ord(*" .. size, 0)
+		checkTree("\\" .. name .. "l\\{", "open{*" .. size, 0)
+		checkTree("\\" .. name .. "r\\rangle", "close⟩*" .. size, 0)
+		checkTree("\\" .. name .. "m|", "rel|*" .. size, 0)
+	end
+	checkTree("\\bigl[x\\bigr]^2", "[open[*1.2 /x/ close]*1.2^2]", 0)
+	checkTree("\\big.", "ord*1.2", 0)
+end)
+
+runTest("valid: \\middle splits what is between \\left and \\right", function()
+	checkTree("\\left( a \\middle| b \\right)", "⟦( /a/ ¦| /b/ )⟧", 0)
+	checkTree(
+		"\\left\\{ a \\middle/ b + c \\middle\\| d \\right.",
+		"⟦{ /a/ ¦/ [/b/ + /c/] ¦‖ /d/ ⟧",
+		0
+	)
+	checkTree("\\left( \\middle| \\right)", "⟦( [] ¦| [] )⟧", 0)
+	local plain = MathParser.parse("\\left( a \\right)").ast :: MathParser.DelimNode
+	assertEq(plain.rest, nil, "without \\middle")
+	local raw = "\\left( a \\middle| b \\right)"
+	assertEq((MathParser.parse(raw).ast :: MathParser.DelimNode).rawTex, raw, "rawTex")
+end)
+
+runTest("malformed: a missing or unknown bracket", function()
+	checkTree("{\\left} + y", "[⟦ [] ⟧ + /y/]", 2)
+	checkTree("{\\big} + y", "[ord*1.2 + /y/]", 1)
+	checkTree("\\left( a \\right", "⟦( /a/ ⟧", 1)
+	checkTree("\\left\\foo a \\right)", "⟦ /a/ )⟧", 1)
+	checkTree("\\left x \\right)", "⟦ [] )⟧", 1)
+	checkTree("\\left+ x \\right)", "⟦+ /x/ )⟧", 0)
+	for _, tex in { "{\\left} + y", "{\\big} + y", "\\left\\foo a \\right)" } do
+		for _, message in MathParser.parse(tex).errors do
+			assertTrue(string.find(message, "position %d+$") ~= nil, message)
+		end
+	end
+end)
+
+runTest("malformed: \\middle without \\left", function()
+	checkTree("a \\middle| b", "/a/", 1)
+	checkTree("x^\\middle", "/x/^", 2)
+	checkTree("\\left( {a \\middle| b} \\right)", "⟦( /a/ ¦| /b/ ⟧", 3)
 end)
 
 runTest("malformed: trailing backslash", function()
@@ -520,7 +598,11 @@ runTest("safety: an argument without braces can be too deep as well", function()
 end)
 
 runTest("safety: the default limits stop endless input", function()
-	for _, piece in { "{", "x^{", "\\frac{", "\\left(", "\\sqrt", "\\mathrm", "\\begin{pmatrix}", "x" } do
+	local pieces = { "{", "x^{", "\\frac{", "\\left(", "\\sqrt", "\\mathrm", "\\begin{pmatrix}", "x" }
+	for _, piece in { "\\left(\\middle|", "\\middle|", "\\left" } do
+		table.insert(pieces, piece)
+	end
+	for _, piece in pieces do
 		local res = MathParser.parse(string.rep(piece, 30000))
 		assertTrue(#res.errors > 0, piece .. " with both limits")
 		res = MathParser.parse(string.rep(piece, 30000), { maxTokens = 1e9 })

@@ -9,7 +9,19 @@ export type GlyphNode = { kind: "Glyph", text: string, style: GlyphStyle }
 export type FracNode = { kind: "Frac", num: AstNode, den: AstNode }
 export type SqrtNode = { kind: "Sqrt", index: AstNode?, body: AstNode, rawTex: string? }
 export type ScriptNode = { kind: "Script", base: AstNode, sup: AstNode?, sub: AstNode? }
-export type DelimNode = { kind: "Delim", left: string, right: string, body: AstNode, rawTex: string? }
+-- `rest` has one entry for each \middle: the bracket, and what follows it up to the next one.
+export type DelimNode = {
+	kind: "Delim",
+	left: string,
+	right: string,
+	body: AstNode,
+	rest: { { symbol: string, body: AstNode } }?,
+	rawTex: string?,
+}
+-- A bracket on its own, such as \lfloor or \big(. `size` is its height compared to a bracket in the text, and `side`
+-- says what is next to it: the start or end of some content, or neither.
+export type BracketSide = "open" | "close" | "rel" | "ord"
+export type BracketNode = { kind: "Bracket", symbol: string, size: number, side: BracketSide }
 export type BigOpNode = { kind: "BigOp", symbol: string, lower: AstNode?, upper: AstNode?, rawTex: string? }
 export type MatrixNode = { kind: "Matrix", rows: { { AstNode } }, delim: string?, rawTex: string? }
 export type FallbackNode = { kind: "Fallback", rawTex: string, reason: string }
@@ -21,6 +33,7 @@ export type AstNode =
 	| SqrtNode
 	| ScriptNode
 	| DelimNode
+	| BracketNode
 	| BigOpNode
 	| MatrixNode
 	| FallbackNode
@@ -239,9 +252,45 @@ local SPACE_COMMANDS: { [string]: string } = {
 	qquad = string.rep(" ", 10),
 }
 
+-- Brackets that say which side they stand on.
+local BRACKETS: { [string]: { symbol: string, side: BracketSide } } = {
+	langle = { symbol = "⟨", side = "open" },
+	rangle = { symbol = "⟩", side = "close" },
+	lfloor = { symbol = "⌊", side = "open" },
+	rfloor = { symbol = "⌋", side = "close" },
+	lceil = { symbol = "⌈", side = "open" },
+	rceil = { symbol = "⌉", side = "close" },
+	lvert = { symbol = "|", side = "open" },
+	rvert = { symbol = "|", side = "close" },
+	lVert = { symbol = "‖", side = "open" },
+	rVert = { symbol = "‖", side = "close" },
+}
+-- The same ones typed as characters. | and ‖ look the same on both sides, so they stay plain characters.
+local TYPED_BRACKETS: { [string]: { symbol: string, side: BracketSide } } = {}
+for _, bracket in BRACKETS do
+	if bracket.symbol ~= "|" and bracket.symbol ~= "‖" then
+		TYPED_BRACKETS[bracket.symbol] = bracket
+	end
+end
+
+-- \big, \bigl, \bigr, \bigm and the three larger sizes of each.
+local SIZED_BRACKETS: { [string]: { size: number, side: BracketSide } } = {}
+for name, size in { big = 1.2, Big = 1.8, bigg = 2.4, Bigg = 3 } :: { [string]: number } do
+	SIZED_BRACKETS[name] = { size = size, side = "ord" }
+	SIZED_BRACKETS[name .. "l"] = { size = size, side = "open" }
+	SIZED_BRACKETS[name .. "r"] = { size = size, side = "close" }
+	SIZED_BRACKETS[name .. "m"] = { size = size, side = "rel" }
+end
+
 local ESCAPED_LITERALS: { [string]: string } = {
 	["{"] = "{",
 	["}"] = "}",
+	lbrace = "{",
+	rbrace = "}",
+	lbrack = "[",
+	rbrack = "]",
+	vert = "|",
+	Vert = "‖",
 	["%"] = "%",
 	["_"] = "_",
 	["&"] = "&",
@@ -406,40 +455,6 @@ local function readPlainGroup(state: ParserState, keepSpaces: boolean): string?
 	return table.concat(parts)
 end
 
-local function parseDelimiterToken(state: ParserState): string
-	local tok = consume(state)
-	if tok.kind == "symbol" then
-		if tok.value == "." then
-			return ""
-		end
-		return tok.value
-	elseif tok.kind == "lbrack" or tok.kind == "rbrack" then
-		return tok.value
-	elseif tok.kind == "command" then
-		local lit = ESCAPED_LITERALS[tok.value]
-		if lit ~= nil then
-			return lit
-		end
-		if tok.value == "langle" then
-			return "⟨"
-		elseif tok.value == "rangle" then
-			return "⟩"
-		elseif tok.value == "lfloor" then
-			return "⌊"
-		elseif tok.value == "rfloor" then
-			return "⌋"
-		elseif tok.value == "lceil" then
-			return "⌈"
-		elseif tok.value == "rceil" then
-			return "⌉"
-		end
-		addError(state, string.format("Unsupported delimiter \\%s at position %d", tok.value, tok.pos))
-		return ""
-	end
-	addError(state, string.format("Expected delimiter at position %d", tok.pos))
-	return ""
-end
-
 local parseRow: (state: ParserState, stopOnRBrack: boolean) -> AstNode
 local parseAtom: (state: ParserState) -> AstNode
 local parseArg: (state: ParserState) -> AstNode
@@ -451,10 +466,36 @@ local function isRowStop(tok: Token, stopOnRBrack: boolean): boolean
 	if stopOnRBrack and tok.kind == "rbrack" then
 		return true
 	end
-	if tok.kind == "command" and (tok.value == "right" or tok.value == "end") then
-		return true
+	return tok.kind == "command" and (tok.value == "middle" or tok.value == "right" or tok.value == "end")
+end
+
+-- Reads the bracket after \left, \middle, \right or \big. "." stands for none.
+local function parseDelimiterToken(state: ParserState): string
+	local tok = peek(state)
+	if isRowStop(tok, false) then
+		-- Left alone, because it closes a group around the missing bracket.
+		addError(state, string.format("Expected delimiter at position %d", tok.pos))
+		return ""
 	end
-	return false
+	consume(state)
+	if tok.kind == "symbol" or tok.kind == "lbrack" or tok.kind == "rbrack" then
+		if tok.value == "<" then
+			return "⟨"
+		elseif tok.value == ">" then
+			return "⟩"
+		end
+		return if tok.value == "." then "" else tok.value
+	elseif tok.kind == "command" then
+		local bracket = BRACKETS[tok.value]
+		local symbol = if bracket then bracket.symbol else ESCAPED_LITERALS[tok.value]
+		if symbol ~= nil then
+			return symbol
+		end
+		addError(state, string.format("Unsupported delimiter \\%s at position %d", tok.value, tok.pos))
+		return ""
+	end
+	addError(state, string.format("Expected delimiter at position %d", tok.pos))
+	return ""
 end
 
 -- Skips to the \end that closes this \begin and keeps everything between them as written.
@@ -613,6 +654,9 @@ parseAtom = function(state: ParserState): AstNode
 		return { kind = "Glyph", text = tok.value, style = "normal" }
 	elseif tok.kind == "ident" then
 		return { kind = "Glyph", text = tok.value, style = if state.upright then "normal" else "italic" }
+	elseif TYPED_BRACKETS[tok.value] ~= nil then
+		local bracket = TYPED_BRACKETS[tok.value]
+		return { kind = "Bracket", symbol = bracket.symbol, size = 1, side = bracket.side }
 	elseif tok.kind == "symbol" or tok.kind == "lbrack" or tok.kind == "rbrack" then
 		local display = if tok.value == "-" then "−" else tok.value
 		return { kind = "Glyph", text = display, style = "normal" }
@@ -647,6 +691,12 @@ parseAtom = function(state: ParserState): AstNode
 			state.depth += 1
 			local leftDelim = parseDelimiterToken(state)
 			local body = parseRow(state, false)
+			local rest: { { symbol: string, body: AstNode } } = {}
+			while peek(state).kind == "command" and peek(state).value == "middle" do
+				consume(state)
+				local symbol = parseDelimiterToken(state)
+				table.insert(rest, { symbol = symbol, body = parseRow(state, false) })
+			end
 			local rightDelim = ""
 			if peek(state).kind == "command" and peek(state).value == "right" then
 				consume(state)
@@ -660,8 +710,16 @@ parseAtom = function(state: ParserState): AstNode
 				left = leftDelim,
 				right = rightDelim,
 				body = body,
+				rest = if #rest > 0 then rest else nil,
 				rawTex = sourceFrom(state, tok.pos),
 			}
+		elseif BRACKETS[name] ~= nil then
+			local bracket = BRACKETS[name]
+			return { kind = "Bracket", symbol = bracket.symbol, size = 1, side = bracket.side }
+		elseif SIZED_BRACKETS[name] ~= nil then
+			local sized = SIZED_BRACKETS[name]
+			local symbol = parseDelimiterToken(state)
+			return { kind = "Bracket", symbol = symbol, size = sized.size, side = sized.side }
 		elseif name == "begin" then
 			local envName = readPlainGroup(state, false)
 			if envName == nil then

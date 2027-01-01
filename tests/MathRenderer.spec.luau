@@ -143,7 +143,7 @@ local function checkTree(box: Box, object: GuiObject)
 end
 
 runTest("every object matches its box in a mixed formula", function()
-	local tex = "x = \\frac{-b}{2a} + y_i^2 + \\foo{z} + \\sqrt[3]{a}"
+	local tex = "x = \\frac{-b}{2a} + y_i^2 + \\foo{z} + \\sqrt[3]{a} + \\left[\\frac12\\right) + \\Bigl\\{"
 	local view = RhoTeX.render(Instance.new("Frame"), tex, options)
 	checkTree(view.box, view.root)
 end)
@@ -264,15 +264,15 @@ runTest("custom Fallback receives raw TeX and aligns the measured image with its
 	end)
 end)
 
-runTest("custom Fallback receives the source of a construct that has no layout yet", function()
+runTest("custom Fallback receives the source of each command that is not supported", function()
 	withRegistration("Fallback", function()
 		local sources: { string } = {}
 		RhoTeX.registerRenderer("Fallback", function(box: Box)
 			table.insert(sources, box.payload.rawTex)
 			return image()
 		end, measure)
-		RhoTeX.render(Instance.new("Frame"), "\\left(x\\right) + \\sum_{i=1}^n", options)
-		assertEq(table.concat(sources, " and "), "\\left(x\\right) and \\sum_{i=1}^n", "sources")
+		RhoTeX.render(Instance.new("Frame"), "\\overline{x} + \\left(\\widehat{y}\\right)", options)
+		assertEq(table.concat(sources, " and "), "\\overline{x} and \\widehat{y}", "sources")
 	end)
 end)
 

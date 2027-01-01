@@ -67,7 +67,16 @@ export type GlyphNode = { kind: "Glyph", text: string, style: GlyphStyle }
 export type FracNode = { kind: "Frac", num: AstNode, den: AstNode }
 export type SqrtNode = { kind: "Sqrt", index: AstNode?, body: AstNode, rawTex: string? }
 export type ScriptNode = { kind: "Script", base: AstNode, sup: AstNode?, sub: AstNode? }
-export type DelimNode = { kind: "Delim", left: string, right: string, body: AstNode, rawTex: string? }
+export type DelimNode = {
+	kind: "Delim",
+	left: string,
+	right: string,
+	body: AstNode,
+	rest: { { symbol: string, body: AstNode } }?, -- one entry for each \middle: the bracket, and what follows it
+	rawTex: string?,
+}
+export type BracketSide = "open" | "close" | "rel" | "ord"
+export type BracketNode = { kind: "Bracket", symbol: string, size: number, side: BracketSide } -- size in text sizes
 export type BigOpNode = { kind: "BigOp", symbol: string, lower: AstNode?, upper: AstNode?, rawTex: string? }
 export type MatrixNode = { kind: "Matrix", rows: { { AstNode } }, delim: string?, rawTex: string? }
 export type FallbackNode = { kind: "Fallback", rawTex: string, reason: string }
@@ -79,6 +88,7 @@ export type AstNode =
 	| SqrtNode
 	| ScriptNode
 	| DelimNode
+	| BracketNode
 	| BigOpNode
 	| MatrixNode
 	| FallbackNode
@@ -183,7 +193,7 @@ export type LayoutOptions = {
 
 ### Functions
 
-- `MathLayout.layout(ast: AstNode, options: LayoutOptions?): Box` — Computes coordinates (`x`, `y`, `width`, `ascent`, `descent`) for every box in the AST. Currently lays out `Glyph`, `Row`, `Frac`, `Script`, `Sqrt`, and `Fallback`, and routes `Delim`, `BigOp`, and `Matrix` through `layoutFallback` until Phase 2 layout lands.
+- `MathLayout.layout(ast: AstNode, options: LayoutOptions?): Box` — Computes coordinates (`x`, `y`, `width`, `ascent`, `descent`) for every box in the AST. Currently lays out `Glyph`, `Row`, `Frac`, `Script`, `Sqrt`, `Delim`, `Bracket`, and `Fallback`, and routes `BigOp` and `Matrix` through `layoutFallback` until Phase 2 layout lands.
 - `MathLayout.resolveFontFace(spec: FontSpec): Font` — Returns `spec.fontFace` when set, otherwise builds `Font.new(spec.family, spec.weight or Enum.FontWeight.Regular, spec.style or Enum.FontStyle.Normal)`.
 - `MathLayout.newCachedMeasure(measure: RawMeasureFn, mayChange: ((text: string, font: Font) -> boolean)?): (MeasureFn, () -> ())` — Wraps a `RawMeasureFn` with a `4096`-entry cache and returns `(cachedMeasure, clearCache)`. Failed (`nil`) measurements fall back to `{ width = math.ceil(utf8Len * fontSize * 55 / 100), height = fontSize }` without caching. A width for which `mayChange(text, font)` returns `true` is used once and measured again next time; the built-in measurer says so for text with a sign that the font may lack (see [Configuration](configuration.md#text-measurement-and-caching)).
 - `MathLayout.clearCache(): ()` — Clears the built-in `TextService` measurement cache.

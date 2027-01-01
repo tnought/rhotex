@@ -57,6 +57,7 @@ view.root.Position = UDim2.fromScale(0.5, 0.5)
 ### String quoting rules
 
 - Use Luau long strings (`[[...]]`) so backslashes stay as typed.
+- If the formula has `]]` in it or ends in `]`, as in `\left[ x \right]`, write `[=[ ... ]=]` around it instead.
 - In regular quoted strings (`"..."`), double every backslash (`"\\frac{a}{b}"`).
 - Write only the math expression itself. Do not wrap it in `$` or `$$` delimiters.
 

@@ -39,7 +39,15 @@ Greek letters are drawn in `fonts.symbol`, whose default (Guru) has no italic, s
   - Numbers and Greek letters have a font of their own, so a word that mixes them is made of several labels: `CO2` is `CO` and `2`.
 - **Explicit spaces:** `~`, `\ ` (backslash followed by space), `\,`, `\:`, and `\;` each emit one space; `\quad` is five spaces, which is one em in the default font, and `\qquad` is ten.
   `\!`, a negative space in LaTeX, is read and has no effect.
-- **Escaped literals:** `\{` (`{`), `\}` (`}`), `\%` (`%`), `\_` (`_`), `\&` (`&`), `\#` (`#`), `\$` (`$`), `\|` (`‖`).
+- **Escaped literals:** `\{` / `\lbrace` (`{`), `\}` / `\rbrace` (`}`), `\lbrack` (`[`), `\rbrack` (`]`), `\vert` (`|`), `\%` (`%`), `\_` (`_`), `\&` (`&`), `\#` (`#`), `\$` (`$`), `\|` / `\Vert` (`‖`).
+
+### Brackets
+
+- **As tall as what they hold:** `\left( \frac{a}{b} \right)`. The two sides can differ, and a dot leaves one out: `\left. \frac{a}{b} \right|`.
+- **With a divider of the same height:** `\left\{ x \middle| \frac{a}{b} \right\}`.
+- **A fixed larger size:** `\big(`, `\Big(`, `\bigg(` and `\Bigg(` are 1.2, 1.8, 2.4 and 3 times as tall as a bracket in the text. Add `l`, `r` or `m` for the spacing of an opening bracket, a closing one or a relation, as in `\bigl(`, `\bigr)` and `\bigm|`.
+- **Which ones:** `(`, `)`, `[`, `]`, `/`, `|`, `\|`, `\{`, `\}`, `\langle`, `\rangle`, `\lfloor`, `\rfloor`, `\lceil`, `\rceil`, `\lvert`, `\rvert`, `\lVert` and `\rVert`. After `\left`, `\middle`, `\right` and `\big`, `<` and `>` mean `\langle` and `\rangle`.
+- `\langle`, `\lfloor`, `\lceil` and their partners also work on their own, at the size of the text. So do the characters `⟨ ⟩ ⌊ ⌋ ⌈ ⌉`.
 
 ## TeX spacing and syntax rules
 
@@ -86,11 +94,9 @@ Until Phase 2 layout lands in `src/MathLayout.luau`, `MathLayout` turns them int
 
 | Construct | Syntax | AST node | Current placeholder |
 | --- | --- | --- | --- |
-| Stretchy delimiters | `\left...\right...` (supports `( ) [ ] . \{ \} \| \langle \rangle \lfloor \rfloor \lceil \rceil` and single symbols) | `Delim` | `[Delim]` |
 | Big operators | `\sum`, `\prod`, `\int`, `\iint`, `\iiint`, `\oint`, `\bigcup`, `\bigcap` (with `_` lower and `^` upper limits) | `BigOp` | `[BigOp]` |
 | Matrices | `\begin{matrix}` `pmatrix` `bmatrix` `Bmatrix` `vmatrix` `Vmatrix` `... \end{...}` | `Matrix` | `[Matrix]` |
 
-For plain fixed-height delimiters today, write `( )` or `[ ]` directly.
 Because each Phase 2 node passes its full source string in `box.payload.rawTex`, you can render any of them immediately with a custom `Fallback` handler (see [Custom renderers](custom-renderers.md)).
 
 ## Unsupported commands and environments

@@ -29,7 +29,8 @@ Phase 1 and Phase 2 target standard Roblox UI (`TextLabel`, `Frame`, and for Pha
 
 ## Phase 2 (`Slice 2`) architecture and extension points
 
-Phase 2 implements native layout and drawing for the four AST node kinds that `MathParser` already parses and currently route to placeholders at the end of `layoutNode` in `src/MathLayout.luau`:
+Phase 2 implements native layout and drawing for four AST node kinds.
+`Sqrt` and `Delim` are drawn, with outlines from `src/MathShapes.luau`, while `BigOp` and `Matrix` still route to placeholders at the end of `layoutNode` in `src/MathLayout.luau`:
 
 1. **`Sqrt` (`\sqrt{x}`, `\sqrt[n]{x}`):** Radical vinculum and surd shape.
 2. **`Delim` (`\left...\right`):** Stretchy brackets, parentheses, braces, bars, angle/floor/ceiling delimiters.
@@ -38,9 +39,9 @@ Phase 2 implements native layout and drawing for the four AST node kinds that `M
 
 Key hooks already reserved in the codebase:
 
-- **Dispatch point:** The bottom of `layoutNode` in `src/MathLayout.luau` currently turns `Sqrt`, `Delim`, `BigOp`, and `Matrix` into `Fallback` boxes. Phase 2 layout rules slot directly into `layoutNode` ahead of that fallback branch.
-- **Reserved `BoxKind` variants:** `MathLayout.BoxKind` already defines `"Path"` and `"SliceGlyph"` alongside `"Group" | "Text" | "Rule" | "Fallback"`, so new render handlers can be added to `MathRenderer` without breaking downstream type annotations.
-- **Missing Roblox glyphs:** Roblox's automatic font fallback lacks glyphs for `⋃`, `⋂`, `⟨`, `⟩`, `⌊`, `⌋`, `⌈`, and `⌉`, so those require shape drawing or explicit font selection (`⟨ ⟩` are bundled only in Montserrat, Nunito, and Oswald, none of which Roblox falls back to automatically; the other six are in no bundled Studio font). Phase 2 prefers `Path2D` first over 9-sliced `ImageLabel` assets so the package stays asset-upload-free whenever possible.
+- **Dispatch point:** The bottom of `layoutNode` in `src/MathLayout.luau` currently turns `BigOp` and `Matrix` into `Fallback` boxes. Phase 2 layout rules slot directly into `layoutNode` ahead of that fallback branch.
+- **Reserved `BoxKind` variant:** `MathLayout.BoxKind` also has `"SliceGlyph"`, so a render handler for 9-sliced images can be added to `MathRenderer` without breaking downstream type annotations.
+- **Missing Roblox glyphs:** Roblox's automatic font fallback lacks glyphs for `⟨`, `⟩`, `⌊`, `⌋`, `⌈`, `⌉`, `⋃`, and `⋂`. The six brackets are drawn as shapes, so the package stays asset-upload-free. `⋃` and `⋂` still need a shape.
 
 ## Toolchain and local testing
 
