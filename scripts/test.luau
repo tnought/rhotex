@@ -115,7 +115,9 @@ local function createLoader(): (path: string) -> any
 		environment.require = function(target: string): any
 			return load(resolveRequire(path, target))
 		end
-		local value = luau.load(fs.readFile(path), { debugName = path, environment = environment })()
+		-- Optimized as in a live game, where a small function can become part of its caller and change the error level.
+		local bytecode = luau.compile(fs.readFile(path), { optimizationLevel = 2, debugLevel = 1 })
+		local value = luau.load(bytecode, { debugName = path, environment = environment })()
 		loading[path] = nil
 		loaded[path] = { value = value }
 		return value
