@@ -2,7 +2,7 @@
 -- Client companion to PlayerFormulaBoardServer:
 -- - Local preview updates immediately and surfaces `view.errors` (visible only to the author), and says when a
 --   command isn't supported and will be shown as it was typed.
--- - Submit enforces a matching 60-second client UI cooldown (server still enforces the real gate).
+-- - The button counts down until the server accepts the next formula (server still enforces the real gate).
 -- - Broadcasts from `ShowFormula` cleanly replace the formula on the shared board (see FormulaSlot.luau).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,10 +10,19 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RhoTeX = require("../src")
 local formulaSlot = require("./FormulaSlot")
 
-local COOLDOWN_SECONDS = 60
+-- Two more than on the server. Its cooldown starts when a formula arrives, and the next one may be on its way for less
+-- time. What comes too early is dropped.
+local COOLDOWN_SECONDS = 62
 local MAX_LENGTH = 200
 
 local PlayerFormulaBoardClient = {}
+
+-- Out here, because a board that is closed and opened again still has to wait.
+local lastSentAt: number? = nil
+
+local function cooldownLeft(): number
+	return if lastSentAt then lastSentAt + COOLDOWN_SECONDS - os.clock() else 0
+end
 
 -- True if a part of the formula isn't supported. Such a part is no error: it is drawn as it was typed.
 local function hasUnsupported(box: RhoTeX.Box): boolean
@@ -77,13 +86,8 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 	inputPad.PaddingRight = UDim.new(0, 10)
 	inputPad.Parent = input
 
-	local controls = Instance.new("Frame")
-	controls.LayoutOrder = 2
-	controls.BackgroundTransparency = 1
-	controls.Size = UDim2.new(1, 0, 0, 34)
-	controls.Parent = root
-
 	local submitButton = Instance.new("TextButton")
+	submitButton.LayoutOrder = 2
 	submitButton.Size = UDim2.fromOffset(180, 34)
 	submitButton.BackgroundColor3 = Color3.fromRGB(52, 118, 226)
 	submitButton.BorderSizePixel = 0
@@ -92,15 +96,15 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 	submitButton.TextColor3 = Color3.new(1, 1, 1)
 	submitButton.Text = "Submit to board"
 	submitButton.AutoLocalize = false
-	submitButton.Parent = controls
+	submitButton.Parent = root
 
 	local btnCorner = Instance.new("UICorner")
 	btnCorner.CornerRadius = UDim.new(0, 6)
 	btnCorner.Parent = submitButton
 
 	local statusLabel = Instance.new("TextLabel")
-	statusLabel.Position = UDim2.fromOffset(194, 0)
-	statusLabel.Size = UDim2.new(1, -194, 1, 0)
+	statusLabel.LayoutOrder = 3
+	statusLabel.Size = UDim2.new(1, 0, 0, 30) -- room for two lines, which the longer messages need on a phone
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.FontFace = Font.fromEnum(Enum.Font.SourceSans)
 	statusLabel.TextSize = 14
@@ -109,7 +113,7 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 	statusLabel.Text = "Local preview only until submitted (server enforces filtering + 60s cooldown)."
 	statusLabel.AutoLocalize = false
-	statusLabel.Parent = controls
+	statusLabel.Parent = root
 
 	local function makePanel(order: number, title: string): (Frame, Frame)
 		local panel = Instance.new("Frame")
@@ -145,23 +149,20 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 		return panel, stage
 	end
 
-	local _, previewStage = makePanel(3, "Local preview (only you see this)")
-	local _, boardStage = makePanel(4, "Shared board (server-filtered broadcast)")
+	local _, previewStage = makePanel(4, "Local preview (only you see this)")
+	local _, boardStage = makePanel(5, "Shared board (server-filtered broadcast)")
 
 	local ink = Color3.fromRGB(240, 244, 252)
 	local preview = formulaSlot(previewStage, { fontSize = 30, color = ink })
 	local board = formulaSlot(boardStage, { fontSize = 30, color = ink })
-	local lastSentAt: number? = nil
-	local alive = true
+	local timesSent = 0
 
 	local function updatePreview()
-		local sentBefore = lastSentAt
+		local sentBefore = timesSent
 		local view = preview.show(input.Text)
-		if not view or lastSentAt ~= sentBefore then
+		if not view or timesSent ~= sentBefore then
 			return -- a newer formula has taken its place, or this one was sent while its font loaded
 		end
-		local isCoolingDown = lastSentAt ~= nil and os.clock() - lastSentAt < COOLDOWN_SECONDS
-		local ready = if isCoolingDown then "Ready after the cooldown." else "Ready to submit."
 		if #view.errors > 0 then
 			statusLabel.TextColor3 = Color3.fromRGB(255, 168, 120)
 			statusLabel.Text = view.errors[1]
@@ -173,10 +174,10 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 			statusLabel.Text = "Type a formula to submit."
 		elseif hasUnsupported(view.box) then
 			statusLabel.TextColor3 = Color3.fromRGB(240, 208, 120)
-			statusLabel.Text = `{ready} A command that isn't supported is shown as typed.`
+			statusLabel.Text = "No errors. A command that isn't supported is shown as typed."
 		else
 			statusLabel.TextColor3 = Color3.fromRGB(168, 178, 198)
-			statusLabel.Text = ready
+			statusLabel.Text = "No errors."
 		end
 	end
 
@@ -184,35 +185,34 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 	task.spawn(updatePreview)
 	local textConn = input:GetPropertyChangedSignal("Text"):Connect(updatePreview)
 
+	local function updateButton()
+		local left = math.ceil(cooldownLeft())
+		if left > 0 then
+			submitButton.Text = `Cooldown ({left}s)`
+			submitButton.BackgroundColor3 = Color3.fromRGB(64, 70, 86)
+		else
+			submitButton.Text = "Submit to board"
+			submitButton.BackgroundColor3 = Color3.fromRGB(52, 118, 226)
+		end
+	end
+	task.spawn(function()
+		while root.Parent do
+			updateButton()
+			task.wait(0.25) -- more often than once a second, so that the countdown skips no number
+		end
+	end)
+
 	local submitConn = submitButton.Activated:Connect(function()
 		local tex = input.Text
-		if #tex == 0 or #tex > MAX_LENGTH or not string.find(tex, "%S") then
+		if #tex == 0 or #tex > MAX_LENGTH or not string.find(tex, "%S") or cooldownLeft() > 0 then
 			return
 		end
-		local now = os.clock()
-		if lastSentAt and now - lastSentAt < COOLDOWN_SECONDS then
-			return
-		end
-
-		local sentAt = now
-		lastSentAt = sentAt
+		lastSentAt = os.clock()
+		timesSent += 1
 		submitFormula:FireServer(tex)
+		updateButton()
 		statusLabel.TextColor3 = Color3.fromRGB(140, 196, 255)
-		statusLabel.Text = "Sent to server for filtering..."
-
-		task.spawn(function()
-			while alive and lastSentAt == sentAt do
-				local remaining = math.ceil(COOLDOWN_SECONDS - (os.clock() - sentAt))
-				if remaining <= 0 then
-					submitButton.Text = "Submit to board"
-					submitButton.BackgroundColor3 = Color3.fromRGB(52, 118, 226)
-					break
-				end
-				submitButton.Text = `Cooldown ({remaining}s)`
-				submitButton.BackgroundColor3 = Color3.fromRGB(64, 70, 86)
-				task.wait(1)
-			end
-		end)
+		statusLabel.Text = "Sent. The board shows it if the server accepts it."
 	end)
 
 	local showConn = showFormula.OnClientEvent:Connect(function(tex: unknown)
@@ -223,7 +223,6 @@ function PlayerFormulaBoardClient.mount(container: Instance): () -> ()
 	end)
 
 	return function()
-		alive = false
 		textConn:Disconnect()
 		submitConn:Disconnect()
 		showConn:Disconnect()

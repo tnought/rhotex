@@ -89,7 +89,7 @@ Note: in Roblox Studio, `TextService:FilterStringAsync()` returns the input stri
 
 ## Reference client script
 
-Pair the server `Script` above with a `LocalScript` that previews the author's own typing locally, ignores clicks during the 60-second cooldown, and replaces the formula on the shared board when `ShowFormula` fires.
+Pair the server `Script` above with a `LocalScript` that previews the author's own typing locally, ignores clicks during the cooldown, and replaces the formula on the shared board when `ShowFormula` fires.
 Call `bindFormulaBoard` with five UI objects of your own.
 [`examples/PlayerFormulaBoardClient.luau`](../examples/PlayerFormulaBoardClient.luau) is a full version, with the countdown in the button's label:
 
@@ -98,11 +98,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local RhoTeX = require(ReplicatedStorage.RhoTeX)
 
-local COOLDOWN_SECONDS = 60
+-- Two more than on the server. Its cooldown starts when a formula arrives, and the next one may be on its way for less
+-- time. What comes too early is dropped.
+local COOLDOWN_SECONDS = 62
 local MAX_LENGTH = 200
 
 local submitFormula = ReplicatedStorage:WaitForChild("SubmitFormula") :: RemoteEvent
 local showFormula = ReplicatedStorage:WaitForChild("ShowFormula") :: RemoteEvent
+local lastSentAt: number? = nil -- out here, because a board that is built again still has to wait
 
 local function bindFormulaBoard(
 	input: TextBox,
@@ -137,7 +140,6 @@ local function bindFormulaBoard(
 
 	local showPreview = makeSlot(previewStage)
 	local showOnBoard = makeSlot(boardStage)
-	local lastSentAt: number? = nil
 
 	input:GetPropertyChangedSignal("Text"):Connect(function()
 		local sentBefore = lastSentAt
@@ -159,7 +161,7 @@ local function bindFormulaBoard(
 		end
 		lastSentAt = now
 		submitFormula:FireServer(tex)
-		statusLabel.Text = "Submitted for server filtering..."
+		statusLabel.Text = "Sent. The board shows it if the server accepts it."
 	end)
 
 	showFormula.OnClientEvent:Connect(function(tex: unknown)
