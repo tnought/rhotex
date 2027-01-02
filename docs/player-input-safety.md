@@ -24,7 +24,6 @@ On the client, call `RhoTeX.render` when `ShowFormula` fires.
 The script rejects non-strings, empty or whitespace-only strings, formulas longer than 200 bytes, submissions within 60 seconds of a player's previous submission, and any formula altered by Roblox's text filter:
 
 ```luau
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 
@@ -35,7 +34,9 @@ local MAX_LENGTH = 200
 
 local submitFormula = ReplicatedStorage:WaitForChild("SubmitFormula") :: RemoteEvent
 local showFormula = ReplicatedStorage:WaitForChild("ShowFormula") :: RemoteEvent
-local lastSubmit: { [Player]: number } = {}
+
+-- By UserId, and kept when a player leaves: whoever joins again still has to wait.
+local lastSubmit: { [number]: number } = {}
 
 -- The server only reads the text of a formula, so it doesn't measure any.
 local function zeroMeasure()
@@ -70,21 +71,19 @@ submitFormula.OnServerEvent:Connect(function(player: Player, tex: unknown)
 	end
 
 	local now = os.clock()
-	local last = lastSubmit[player]
+	local last = lastSubmit[player.UserId]
 	if last and now - last < COOLDOWN_SECONDS then
 		return
 	end
-	lastSubmit[player] = now
+	lastSubmit[player.UserId] = now
 
 	if passesFilter(tex, player.UserId) then
 		showFormula:FireAllClients(tex)
 	end
 end)
-
-Players.PlayerRemoving:Connect(function(player)
-	lastSubmit[player] = nil
-end)
 ```
+
+Each server keeps its own `lastSubmit`, so the cooldown starts afresh for a player who moves to another server.
 
 Note: in Roblox Studio, `TextService:FilterStringAsync()` returns the input string unchanged; test real filtering behavior in a published experience.
 

@@ -3,7 +3,6 @@
 -- Matches docs/player-input-safety.md: filters raw TeX and extracted drawn text together
 -- in one TextService:FilterStringAsync call and enforces a 60-second per-player cooldown.
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 
@@ -33,45 +32,53 @@ local function drawnText(box: RhoTeX.Box): string
 end
 PlayerFormulaBoardServer.drawnText = drawnText
 
--- Filters the source and the drawn text in one call, so each submission counts once.
-local function passesFilter(tex: string, userId: number): boolean
-	local ok, unchanged = pcall(function()
-		local text = `{tex} {drawnText(RhoTeX.layout(tex, { measureText = zeroMeasure }).box)}`
-		return TextService:FilterStringAsync(text, userId):GetNonChatStringForBroadcastAsync() == text
-	end)
-	return ok and unchanged
+-- Returns the function that decides, for each submission, whether everyone may see it. `filter` gives back what players
+-- may read of a text. If that isn't the whole text, or if the filter fails, the formula is shown to nobody.
+function PlayerFormulaBoardServer.createGate(
+	filter: (text: string, userId: number) -> string,
+	clock: () -> number
+): (userId: number, tex: unknown) -> boolean
+	-- By UserId, and kept when a player leaves: whoever joins again still has to wait.
+	local lastSubmit: { [number]: number } = {}
+
+	return function(userId, tex)
+		if type(tex) ~= "string" or #tex == 0 or #tex > MAX_LENGTH or not string.find(tex, "%S") then
+			return false
+		end
+
+		local now = clock()
+		local last = lastSubmit[userId]
+		if last and now - last < COOLDOWN_SECONDS then
+			return false
+		end
+		lastSubmit[userId] = now
+
+		local ok, unchanged = pcall(function()
+			-- The source and the drawn text in one call, so each submission counts once.
+			local text = `{tex} {drawnText(RhoTeX.layout(tex, { measureText = zeroMeasure }).box)}`
+			return filter(text, userId) == text
+		end)
+		return ok and unchanged
+	end
+end
+
+local function filterForEveryone(text: string, userId: number): string
+	return TextService:FilterStringAsync(text, userId):GetNonChatStringForBroadcastAsync()
 end
 
 function PlayerFormulaBoardServer.start(): () -> ()
 	local submitFormula = ReplicatedStorage:WaitForChild("SubmitFormula") :: RemoteEvent
 	local showFormula = ReplicatedStorage:WaitForChild("ShowFormula") :: RemoteEvent
-	local lastSubmit: { [Player]: number } = {}
+	local mayShow = PlayerFormulaBoardServer.createGate(filterForEveryone, os.clock)
 
 	local submitConn = submitFormula.OnServerEvent:Connect(function(player: Player, tex: unknown)
-		if type(tex) ~= "string" or #tex == 0 or #tex > MAX_LENGTH or not string.find(tex, "%S") then
-			return
-		end
-
-		local now = os.clock()
-		local last = lastSubmit[player]
-		if last and now - last < COOLDOWN_SECONDS then
-			return
-		end
-		lastSubmit[player] = now
-
-		if passesFilter(tex, player.UserId) then
+		if mayShow(player.UserId, tex) then
 			showFormula:FireAllClients(tex)
 		end
 	end)
 
-	local removingConn = Players.PlayerRemoving:Connect(function(player)
-		lastSubmit[player] = nil
-	end)
-
 	return function()
 		submitConn:Disconnect()
-		removingConn:Disconnect()
-		table.clear(lastSubmit)
 	end
 end
 
