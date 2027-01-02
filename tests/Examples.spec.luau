@@ -1,7 +1,9 @@
 --!strict
--- The formulas in examples/: the numbers in them are right, and none of them falls back to raw code. And two
--- helpers: the one for formulas that change, and the one that checks a formula without drawing it.
+-- The formulas in examples/: the numbers in them are right, and none of them falls back to raw code. And three
+-- helpers: the one for formulas that change, the one that keeps a formula inside its frame, and the one that checks a
+-- formula without drawing it.
 
+local fitFormula = require("../examples/FitFormula")
 local FormulaGallery = require("../examples/FormulaGallery")
 local formulaSlot = require("../examples/FormulaSlot")
 local GameScreens = require("../examples/GameScreens")
@@ -122,6 +124,53 @@ runTest("formula slot: a formula that is still waiting when the slot is cleared 
 	end)
 	assertEq(#shown, 0, "formulas on screen")
 end)
+
+-- Only the stand-ins outside Studio let a spec say how large a frame is on screen. They also keep every connected
+-- function, and with it whatever the function refers to.
+if not game:GetService("RunService"):IsStudio() then
+	local function drawFitted(frame: Frame): RhoTeX.View
+		local view = RhoTeX.render(frame, "x", {
+			measureText = function(text, _font, size)
+				return { width = #text * size / 2, height = size }
+			end,
+		})
+		fitFormula(view)
+		return view
+	end
+
+	runTest("fit formula: a formula shrinks while its frame is too small, and never grows", function()
+		local frame = Instance.new("Frame")
+		local view = drawFitted(frame)
+		local scale = view.root:FindFirstChildOfClass("UIScale") :: UIScale
+		local width, height = view.box.width, view.box.ascent + view.box.descent
+		for _, case in
+			{ { width / 2, height, 0.5 }, { width, height / 4, 0.25 }, { width * 2, height * 2, 1 } } :: { { number } }
+		do
+			(frame :: any):SetAbsoluteSize(Vector2.new(case[1], case[2]))
+			assertEq(scale.Scale, case[3], `{case[1]} by {case[2]}`)
+		end
+		view.root.Parent = nil
+		(frame :: any):SetAbsoluteSize(Vector2.new(width, height)) -- raises no error
+	end)
+
+	runTest("fit formula: a frame that nobody holds any more doesn't stay in memory", function()
+		local frames = setmetatable({}, { __mode = "k" }) :: any
+		local function drawAndForget()
+			local frame = Instance.new("Frame")
+			frames[frame] = true
+			drawFitted(frame)
+		end
+		drawAndForget()
+		-- Twice, because the first round may have begun before the frame was dropped.
+		for _ = 1, 2 do
+			local control = setmetatable({ {} } :: { any }, { __mode = "v" }) :: any
+			while control[1] do
+				local _garbage = table.create(1000, 0)
+			end
+		end
+		assertEq(next(frames), nil, "what is left")
+	end)
+end
 
 runTest("headless validation: broken TeX and commands that aren't supported are told apart", function()
 	assertEq(HeadlessValidation.validateFormula("\\frac{a}{b}").ok, true, "a good formula")
