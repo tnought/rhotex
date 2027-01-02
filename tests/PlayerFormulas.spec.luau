@@ -116,6 +116,48 @@ runTest("player formulas: what is no formula isn't filtered, and costs nobody th
 	assertEq(mayShow(USER, string.rep("x", 200)), true, "the longest")
 end)
 
+-- Only the stand-ins outside Studio let a spec send a formula as a player. Their filter blocks "bad".
+if not game:GetService("RunService"):IsStudio() then
+	runTest(
+		"player formulas: the server shows everyone what the filter leaves alone, once a minute",
+		function()
+			local remotes: { [string]: RemoteEvent } = {}
+			for _, name in { "SubmitFormula", "ShowFormula" } do
+				local remote = Instance.new("RemoteEvent")
+				remote.Name = name
+				remote.Parent = game:GetService("ReplicatedStorage")
+				remotes[name] = remote
+			end
+			local shown: { string } = {}
+			remotes.ShowFormula.OnClientEvent:Connect(function(tex: string)
+				table.insert(shown, tex)
+			end)
+			local now = 0
+			local library = os :: any
+			local clock = library.clock
+			library.clock = function(): number
+				return now
+			end
+
+			local stop = PlayerFormulaBoardServer.start()
+			for _, case in
+				{ { 0, "b{}a{}d" }, { 60, "x" }, { 61, "too soon" }, { 120, "y" }, { 180, "stopped" } } :: { { any } }
+			do
+				now = case[1]
+				if now == 180 then
+					stop()
+				end
+				remotes.SubmitFormula:FireServer(case[2])
+			end
+			library.clock = clock
+			for _, remote in remotes do
+				remote:Destroy()
+			end
+			assertEq(table.concat(shown, ", "), "x, y", "what everyone saw")
+		end
+	)
+end
+
 print(string.format("PlayerFormulas.spec: %d passed, %d failed", passed, failed))
 for _, msg in ipairs(failures) do
 	warn(msg)

@@ -47,7 +47,7 @@ roblox.implementMethod("Path2D", "GetControlPoints", function(path: any): { any 
 end)
 -- A connected function names its object by a number, and doesn't hold it: a spec looks at what the functions themselves
 -- keep in memory.
-local connected: { { object: number, property: string, run: () -> () } } = {}
+local connected: { { object: number, event: string, run: (...any) -> () } } = {}
 local lastNumber = 0
 local function numberOf(object: any): number
 	local number = object:GetAttribute("StandInNumber")
@@ -58,23 +58,36 @@ local function numberOf(object: any): number
 	end
 	return number
 end
-roblox.implementMethod("GuiObject", "GetPropertyChangedSignal", function(object: any, property: string): any
+local function signalOf(object: any, event: string): any
 	local number = numberOf(object)
 	return {
-		Connect = function(_signal: any, run: () -> ())
-			table.insert(connected, { object = number, property = property, run = run })
+		Connect = function(_signal: any, run: (...any) -> ()): any
+			local connection = { object = number, event = event, run = run }
+			table.insert(connected, connection)
+			return {
+				Disconnect = function()
+					local index = table.find(connected, connection)
+					if index then
+						table.remove(connected, index)
+					end
+				end,
+			}
 		end,
 	}
-end)
+end
+local function fire(object: any, event: string, ...: any)
+	local number = numberOf(object)
+	for _, connection in table.clone(connected) do
+		if connection.object == number and connection.event == event then
+			connection.run(...)
+		end
+	end
+end
+roblox.implementMethod("GuiObject", "GetPropertyChangedSignal", signalOf)
 -- Roblox has no such method: there, only the screen sets this size.
 roblox.implementMethod("GuiObject", "SetAbsoluteSize", function(object: any, size: any)
 	object.AbsoluteSize = size
-	local number = numberOf(object)
-	for _, connection in connected do
-		if connection.object == number and connection.property == "AbsoluteSize" then
-			connection.run()
-		end
-	end
+	fire(object, "AbsoluteSize")
 end)
 roblox.implementMethod("RunService", "IsStudio", function(): boolean
 	return false
@@ -84,6 +97,38 @@ for _, class in { "Frame", "TextLabel" } do
 		return { Once = function() end }
 	end, function() end)
 end
+-- A server with one player in it, for the example that shows players' formulas to everyone. What one side sends reaches
+-- the other at once. The filter blocks one word, and like Roblox's it fails if the author isn't in the server.
+local PLAYER = { UserId = 7 }
+roblox.implementMethod("Instance", "WaitForChild", function(parent: any, name: string): any
+	return parent:FindFirstChild(name)
+end)
+for _, event in { "OnServerEvent", "OnClientEvent" } do
+	roblox.implementProperty("RemoteEvent", event, function(remote: any): any
+		return signalOf(remote, event)
+	end, function() end)
+end
+roblox.implementMethod("RemoteEvent", "FireServer", function(remote: any, ...: any)
+	fire(remote, "OnServerEvent", PLAYER, ...)
+end)
+roblox.implementMethod("RemoteEvent", "FireAllClients", function(remote: any, ...: any)
+	fire(remote, "OnClientEvent", ...)
+end)
+roblox.implementMethod(
+	"TextService",
+	"FilterStringAsync",
+	function(_service: any, text: string, userId: number): any
+		if userId ~= PLAYER.UserId then
+			error("the author isn't in this server")
+		end
+		return {
+			GetNonChatStringForBroadcastAsync = function(): string
+				return (string.gsub(text, "bad", "###"))
+			end,
+		}
+	end
+)
+ROBLOX_GLOBALS.os = table.clone(os) -- so that a spec can set the clock
 ROBLOX_GLOBALS.Instance = {
 	new = function(class: string): any
 		local object = roblox.Instance.new(class)
