@@ -104,7 +104,7 @@ Every push to `main` and pull request runs `.github/workflows/ci.yml`:
 4. **Strict types (old solver):** `luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=false src tests examples`
 5. **Unit tests:** `lune run scripts/test`
 6. **Rojo builds:** `rojo build default.project.json --output build/RhoTeX.rbxm`, `rojo build test.project.json --output build/rhotex-tests.rbxl`, and `rojo build examples.project.json --output build/rhotex-examples.rbxl`
-7. **Package:** `wally manifest-to-json > build/package-manifest.json`, `wally package --list > build/package-files.txt` and `lune run scripts/check-package`. They fail if `wally.toml` names another package, realm, license or registry, is private, lists a dependency, or has a version that isn't three numbers, if Wally would pack anything but `src` and the four files beside it, or if `build/RhoTeX.rbxm` isn't one `ModuleScript` with the other modules of `src` in it.
+7. **Package:** `wally manifest-to-json > build/package-manifest.json`, `wally package --list > build/package-files.txt` and `lune run scripts/check-package`. They fail if `wally.toml` names another package, realm, license or registry, is private, lists a dependency, or has a version that isn't three numbers, if the README or [Getting started](getting-started.md) installs another minor version or `CHANGELOG.md` has no heading for this one, if Wally would pack anything but `src` and the four files beside it, or if `build/RhoTeX.rbxm` isn't one `ModuleScript` with the other modules of `src` in it.
 
 ## Contributing guidelines
 

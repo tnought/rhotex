@@ -1,5 +1,6 @@
 --!strict
--- Checks what a registry install would get: the manifest, the files Wally packs, and the shape of the built model.
+-- Checks what a registry install would get: the manifest, the files Wally packs, and the shape of the built model. Also
+-- that the pages and the changelog name the version of the manifest.
 -- Usage, from the project folder:
 --   rojo build default.project.json --output build/RhoTeX.rbxm
 --   wally manifest-to-json > build/package-manifest.json
@@ -62,6 +63,27 @@ end
 local version = tostring(manifest.version)
 if not string.match(version, "^%d+%.%d+%.%d+$") then
 	table.insert(problems, `wally.toml: version is {version}, expected three numbers such as 0.1.0`)
+end
+-- Whoever copies 0.1.0 from a page gets the newest 0.1.x, so a page only has to change for a 0.2.0.
+local minorLine = string.match(version, "^%d+%.%d+%.") or version
+for _, page in { "README.md", "docs/getting-started.md" } do
+	local count = 0
+	for named in string.gmatch(fs.readFile(page), "tnought/rhotex@([%d%.]+)") do
+		count += 1
+		if string.sub(named, 1, #minorLine) ~= minorLine then
+			table.insert(problems, `{page}: installs {named}, but wally.toml has version {version}`)
+		end
+	end
+	if count == 0 then
+		table.insert(problems, `{page}: doesn't say how to install tnought/rhotex@{version}`)
+	end
+end
+local hasNotes = false
+for heading in string.gmatch("\n" .. fs.readFile("CHANGELOG.md"), "\n## (%S+)") do
+	hasNotes = hasNotes or heading == version
+end
+if not hasNotes then
+	table.insert(problems, `CHANGELOG.md: has no heading for {version}, the version in wally.toml`)
 end
 -- RhoTeX needs no other package. One named here would install in every game that uses RhoTeX, so it is added on purpose.
 for _, key in { "dependencies", "server-dependencies", "dev-dependencies" } do
