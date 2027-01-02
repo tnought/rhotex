@@ -216,7 +216,7 @@ for _, close in { ")", "]", "\\}", "!", "?" } do
 	checkGaps("=" .. close .. "\\sin", { 0, 3 })
 end
 
--- A bracket on its own gives its own side, which tells a sign from an operator. \\left...\\right is TeX's "inner".
+-- A bracket on its own gives its own side, which tells a sign from an operator. \left...\right is TeX's "inner".
 checkGaps("\\lfloor-x\\rfloor-y", { 0, 0, 0, 5, 5 })
 checkGaps("\\lvert-x\\rvert-y", { 0, 0, 0, 5, 5 })
 checkGaps("\\vert-x", { 5, 5 })
@@ -798,13 +798,46 @@ runTest("signs: those in the middle of the line follow mathAxisRatio, and letter
 	end
 end)
 
-runTest("signs: a plus with a minus under it, or above it, makes the two of them", function()
-	local isPlusOnTop: { [string]: boolean } = { ["±"] = true, ["∓"] = false }
-	for sign, onTop in isPlusOnTop do
-		local parts = childrenOf(layout(sign, { fontSize = 40 }))
-		assertEq(#parts, 2, sign .. " parts")
-		assertEq(parts[1].payload.text .. parts[2].payload.text, "+−", sign .. " characters")
-		assertEq(parts[1].y < parts[2].y, onTop, sign .. " order")
+runTest("signs: a plus that stands on a minus, or hangs from it, is as large as LaTeX's", function()
+	-- Left, right, top, bottom and width, as in signFacts. The plus is as large as the whole sign.
+	local latex: { [string]: { number } } = {
+		["±"] = { 0.048, 0.625, 0.609, 0.034, 0.673 },
+		["∓"] = { 0.048, 0.625, 0.466, -0.11, 0.673 },
+	}
+	for sign, fact in latex do
+		for size = 4, 100 do
+			local box = layout(sign, { fontSize = size })
+			local function checkNear(actual: number, expected: number, what: string)
+				local off = actual - expected
+				assertTrue(
+					math.abs(off) <= 1,
+					string.format("%s %s at %d is off by %.2f", sign, what, size, off)
+				)
+			end
+			checkNear(box.width, fact[5] * size, "width")
+			local text = ""
+			local inks: { { number } } = {}
+			for i, part in childrenOf(box) do
+				text ..= part.payload.text
+				local ink, drawn = signFacts[1].signs[part.payload.text], part.payload.fontSize
+				local line = box.ascent - part.y
+				inks[i] = {
+					part.x + ink[6] * drawn,
+					part.x + ink[7] * drawn,
+					line - ink[8] * drawn,
+					line - ink[9] * drawn,
+				}
+			end
+			assertEq(text, "+−", sign .. " parts")
+			local plus, minus = inks[1], inks[2]
+			for i, side in { "left", "right", "top", "bottom" } do
+				checkNear(plus[i], fact[i] * size, side)
+			end
+			checkNear(minus[1], fact[1] * size, "left of the minus")
+			checkNear(minus[2], fact[2] * size, "right of the minus")
+			local meeting = if sign == "±" then 4 else 3
+			checkNear(minus[meeting], plus[meeting], "end of the plus at the minus")
+		end
 	end
 end)
 

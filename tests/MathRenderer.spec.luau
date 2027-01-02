@@ -532,29 +532,52 @@ runTest("custom Fallback receives the source of each command that is not support
 	end)
 end)
 
-runTest("changes made while a font loads only reach later formulas", function()
+-- Draws an x and a command that isn't supported. The font of the x has to load first, and `change` runs meanwhile.
+local function checkChangeWhileLoading(changing: RhoTeX.RenderOptions, change: () -> ())
+	changing.color = color
+	changing.measureText = function(text: string, font: MathLayout.FontSpec, size: number)
+		coroutine.yield()
+		return fakeMeasure(text, font, size)
+	end
+	local container = Instance.new("Frame")
+	local rendering = coroutine.create(function()
+		RhoTeX.render(container, "x" .. raw, changing)
+	end)
+	assertTrue(coroutine.resume(rendering), "start")
+	assertEq(coroutine.status(rendering), "suspended", "status while the font loads")
+	changing.color = Color3.new(1, 1, 1)
+	change()
+	while coroutine.status(rendering) == "suspended" do
+		assertTrue(coroutine.resume(rendering), "finish")
+	end
+
+	local objects = container:GetChildren()[1]:GetChildren()
+	assertEq((objects[1] :: TextLabel).TextColor3, color, "color")
+	assertEq(objects[2].ClassName, "ImageLabel", "drawn by the renderer that it was measured for")
+	local size = UDim2.fromOffset(metrics.width, metrics.ascent + metrics.descent)
+	assertEq((objects[2] :: GuiObject).Size, size, "measured for that renderer")
+end
+
+runTest("a renderer that is replaced while a font loads still draws this formula", function()
 	withRegistration("Fallback", function()
-		local changing: RhoTeX.RenderOptions = {
-			color = color,
-			measureText = function(text: string, font: MathLayout.FontSpec, size: number)
-				coroutine.yield()
-				return fakeMeasure(text, font, size)
+		RhoTeX.registerRenderer("Fallback", image, measure)
+		checkChangeWhileLoading({}, function()
+			RhoTeX.registerRenderer("Fallback", nil)
+		end)
+	end)
+end)
+
+runTest("options that change while a font loads only reach later formulas", function()
+	local renderers: RhoTeX.Renderers = { Fallback = image }
+	local changing: RhoTeX.RenderOptions = { renderers = renderers, measureFallback = measure }
+	checkChangeWhileLoading(changing, function()
+		renderers.Fallback = nil
+		changing.renderers = {
+			Fallback = function()
+				return Instance.new("Frame")
 			end,
 		}
-		local container = Instance.new("Frame")
-		RhoTeX.registerRenderer("Fallback", image, measure)
-		local rendering = coroutine.create(function()
-			RhoTeX.render(container, "x" .. raw, changing)
-		end)
-		assertTrue(coroutine.resume(rendering), "start")
-		assertEq(coroutine.status(rendering), "suspended", "status while the font loads")
-		changing.color = Color3.new(1, 1, 1)
-		RhoTeX.registerRenderer("Fallback", nil)
-		assertTrue(coroutine.resume(rendering), "finish")
-
-		local objects = container:GetChildren()[1]:GetChildren()
-		assertEq((objects[1] :: TextLabel).TextColor3, color, "color")
-		assertEq(objects[2].ClassName, "ImageLabel", "drawn by the renderer it was measured for")
+		changing.measureFallback = nil
 	end)
 end)
 
