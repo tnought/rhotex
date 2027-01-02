@@ -13,7 +13,12 @@ RhoTeX covers a subset of LaTeX and is written in strict Luau.
 It uses ordinary Roblox UI objects (`TextLabel`, `Frame` and `Path2D`) with no `EditableImage` dependency, so it requires no Mesh / Image API access.
 Each sign comes from the Roblox font that draws it most like LaTeX ([list and download sizes](docs/configuration.md#which-font-draws-each-sign)).
 
-![Six formulas drawn by RhoTeX in Roblox Studio](docs/example.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/example-dark.png">
+  <img src="docs/example.png" alt="Six formulas, each drawn twice: by LaTeX on the left, and by RhoTeX in Roblox on the right">
+</picture>
+
+<sub>Left: LaTeX, drawn with [KaTeX](https://katex.org). Right: RhoTeX at the same font size, captured in Roblox Studio. Both draw [the same source](docs/latex-support.md#formula-showcase).</sub>
 
 ## Status
 
@@ -109,7 +114,7 @@ Set `ZIndexBehavior = Enum.ZIndexBehavior.Sibling` on script-created `ScreenGui`
 | `view.errors` | What the parser couldn't read, with byte positions. A command that isn't supported isn't listed: it is drawn as its source ([the rule and its exceptions](docs/latex-support.md#broken-input-and-viewerrors)) |
 | `view:unmount()` | Destroys `view.root` (safe to call more than once) |
 
-`RhoTeX.layout(tex, options)` gives the `box` and `errors` without drawing anything, to check or measure a formula first.
+`RhoTeX.layout(tex, options)` returns a table with just the `box` and the `errors`, and draws nothing: use it to check or measure a formula first.
 
 ## Examples
 
