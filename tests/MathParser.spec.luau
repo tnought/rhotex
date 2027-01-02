@@ -417,6 +417,8 @@ runTest("malformed: what is no bracket after \\left or \\big stays in the formul
 	checkTree("\\left( a \\middle = b \\right + c", "[⟦( /a/ ¦ [= /b/] ⟧ + /c/]", 2)
 	checkTree("\\left ∑_i x \\right)", "⟦ [∑_/i/ /x/] )⟧", 1)
 	checkTree("\\big + x", "[ord*1.2 + /x/]", 1)
+	checkTree("\\big * x", "[ord*1.2 * /x/]", 1)
+	checkTree("\\big ⟦ x", "[ord*1.2 ⟦ /x/]", 1)
 	checkTree("\\big^2", "ord*1.2^2", 1)
 	checkTree("\\left( a \\middle b \\right c", "[⟦( /a/ ¦ /b/ ⟧ /c/]", 2)
 	checkTree("\\left{x}\\right}", "⟦ /x/ ⟧", 3)

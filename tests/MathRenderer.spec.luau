@@ -303,6 +303,9 @@ if not game:GetService("RunService"):IsStudio() then
 		assertEq(line.Size, UDim2.fromScale(4, 1), "not on screen")
 		resize(rule, 40, 3)
 		assertEq(line.Size, UDim2.fromScale(1, 1), "thick enough")
+		line.Parent = nil
+		resize(rule, 40, 0.5)
+		assertEq(line.Size, UDim2.fromScale(1, 1), "taken out of its frame")
 	end)
 
 	runTest(
@@ -318,17 +321,23 @@ if not game:GetService("RunService"):IsStudio() then
 				local view = RhoTeX.render(case[1], "\\sqrt{x}", options)
 				local sign = childrenOf(view.box)[1]
 				local frame = view.root:GetChildren()[1]
-				local path = frame:GetChildren()[1] :: Path2D
-				local function checkThickness(pixels: number, thickness: number)
-					local scale = pixels / sign.payload.lines[1].thickness
-					resize(frame, sign.width * scale, (sign.ascent + sign.descent) * scale)
-					local label = `{pixels} pixels in a {case[1].ClassName}`
-					assertTrue(math.abs(path.Thickness - thickness) < 0.001, label .. ": " .. path.Thickness)
+				local paths = frame:GetChildren() :: { any }
+				assertEq(#paths, 2, "lines of a root")
+				for i, path in paths do
+					local function checkThickness(pixels: number, thickness: number)
+						local scale = pixels / sign.payload.lines[i].thickness
+						resize(frame, sign.width * scale, (sign.ascent + sign.descent) * scale)
+						local label = `line {i}, {pixels} pixels in a {case[1].ClassName}`
+						assertTrue(
+							math.abs(path.Thickness - thickness) < 0.001,
+							label .. ": " .. path.Thickness
+						)
+					end
+					checkThickness(0.2, case[3])
+					checkThickness(4.5, case[2])
+					resize(frame, 0, 0)
+					assertTrue(math.abs(path.Thickness - case[2]) < 0.001, "not on screen")
 				end
-				checkThickness(0.2, case[3])
-				checkThickness(4.5, case[2])
-				resize(frame, 0, 0)
-				assertTrue(math.abs(path.Thickness - case[2]) < 0.001, "not on screen")
 			end
 		end
 	)
@@ -377,9 +386,12 @@ runTest("a formula on a board gets thicker lines, unless the caller chose them",
 	local plain: RhoTeX.RenderOptions = { measureText = fakeMeasure, fontSize = 64 }
 	local chosen = table.clone(plain)
 	chosen.lineThickness = 0.1
-	local notANumber, infinite = table.clone(plain), table.clone(plain)
+	local notANumber, infinite, negative = table.clone(plain), table.clone(plain), table.clone(plain)
 	notANumber.lineThickness = 0 / 0
 	infinite.lineThickness = math.huge
+	negative.lineThickness = -math.huge
+	local thinnest = table.clone(plain)
+	thinnest.lineThickness = 0
 	table.freeze(plain)
 	for _, case in
 		{
@@ -388,6 +400,8 @@ runTest("a formula on a board gets thicker lines, unless the caller chose them",
 			{ inside, chosen, 6 },
 			{ inside, notANumber, 4 },
 			{ inside, infinite, 4 },
+			{ inside, negative, 4 },
+			{ inside, thinnest, 1 },
 			{ Instance.new("ScreenGui"), plain, 2 },
 			{ Instance.new("BillboardGui"), plain, 2 },
 			{ Instance.new("Frame"), plain, 2 },
