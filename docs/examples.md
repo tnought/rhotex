@@ -33,6 +33,11 @@ To live-sync edits instead of rebuilding, run `rojo serve examples.project.json`
 | [`examples/HeadlessValidation.luau`](../examples/HeadlessValidation.luau) | Checking a formula before anyone sees it, without creating UI: `RhoTeX.layout` for errors and fallbacks, and with a fixed-width measurer for the size |
 | [`examples/StudioShowcase.luau`](../examples/StudioShowcase.luau) | Tabbed Studio runner with all nine views, in a list that scrolls on phones, plus the 3D world demos |
 
+### Copying an example into your game
+
+Most examples require RhoTeX with `require("../src")`, which works inside this repository, and some require a helper beside them, such as `./FormulaSlot` or `./FitFormula`.
+Copy those helpers too, and point the `../src` lines to where RhoTeX is in your game, such as `ReplicatedStorage.Packages.RhoTeX`.
+
 ## Recipe 1: Formulas that change (`FormulaSlot` and `view.errors`)
 
 A formula that changes, such as a quiz question, a live stat tooltip or a player's preview, has to take the place of the one before it.

@@ -120,4 +120,4 @@ Neither registry takes a version back, so publish only from a commit that passes
 - Keep `--!strict` at the top of every `.luau` file and ensure both Luau type solvers pass with zero diagnostics.
 - Keep `src/MathParser.luau` free of Roblox `Instance` and `game` globals.
 - Keep all code clean-room under MIT (do not copy GPL LuaTeX or TeX Live source).
-- Update `docs/latex-support.md`, `docs/api-reference.md`, and the status table in `README.md` whenever a construct or a public type changes.
+- Update `docs/latex-support.md`, `docs/api-reference.md`, and the table under "What it draws" in `README.md` whenever a construct or a public type changes.

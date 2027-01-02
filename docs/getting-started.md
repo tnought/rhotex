@@ -77,19 +77,17 @@ Place the repository in your project tree (for example as a git submodule at `ve
 }
 ```
 
-### Without Rojo (Roblox Studio)
+### Roblox Studio, without Rojo
 
-Build a model file from a local clone of the repository:
+1. Download [`RhoTeX.rbxm`](https://github.com/tnought/rhotex/releases/latest/download/RhoTeX.rbxm) from the latest release.
+2. In Roblox Studio, right-click `ReplicatedStorage` and choose **Insert from File**.
+3. Pick `RhoTeX.rbxm`.
 
-1. Install the pinned toolchain with `rokit install` (requires [Rokit](https://github.com/rojo-rbx/rokit)).
-2. Build the library:
+To build the file yourself from a clone of the repository, install the pinned tools with `rokit install` (requires [Rokit](https://github.com/rojo-rbx/rokit)), then run:
 
 ```sh
 rojo build default.project.json --output RhoTeX.rbxm
 ```
-
-3. In Roblox Studio, right-click `ReplicatedStorage` and choose **Insert from File**.
-4. Pick `RhoTeX.rbxm`.
 
 `default.project.json` holds only `src`, as one `ModuleScript` called `RhoTeX`.
 The first formula below requires RhoTeX from `ReplicatedStorage.Packages.RhoTeX`, where Wally puts it.
