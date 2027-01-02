@@ -64,13 +64,20 @@ local version = tostring(manifest.version)
 if not string.match(version, "^%d+%.%d+%.%d+$") then
 	table.insert(problems, `wally.toml: version is {version}, expected three numbers such as 0.1.0`)
 end
--- Whoever copies 0.1.0 from a page gets the newest 0.1.x, so a page only has to change for a 0.2.0.
-local minorLine = string.match(version, "^%d+%.%d+%.") or version
+-- Whoever copies 0.1.0 from a page gets the newest 0.1.x, so a page only has to change for a 0.2.0. It can't name a patch
+-- that is newer than the package.
+local function canInstall(named: string): boolean
+	local line, patch = string.match(version, "^(%d+%.%d+%.)(%d+)$")
+	local namedLine, namedPatch = string.match(named, "^(%d+%.%d+%.)(%d+)")
+	return patch ~= nil
+		and namedLine == line
+		and (tonumber(namedPatch) :: number) <= (tonumber(patch) :: number)
+end
 for _, page in { "README.md", "docs/getting-started.md" } do
 	local count = 0
 	for named in string.gmatch(fs.readFile(page), "tnought/rhotex@([%d%.]+)") do
 		count += 1
-		if string.sub(named, 1, #minorLine) ~= minorLine then
+		if not canInstall(named) then
 			table.insert(problems, `{page}: installs {named}, but wally.toml has version {version}`)
 		end
 	end
