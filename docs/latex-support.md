@@ -136,7 +136,8 @@ These are drawn as their source today, and may be drawn properly in a later mino
 - **Chemistry:** `\ce`.
 - **Line breaking:** a formula is always one line.
 
-A bracket that RhoTeX doesn't know after `\left`, `\middle`, `\right` or a `\big` command is different: it isn't drawn at all, and `view.errors` gets a line such as `Unsupported delimiter \uparrow at position 5` for `\big\uparrow`.
+A bracket command that RhoTeX doesn't know after `\left`, `\middle`, `\right` or a `\big` command is different: it isn't drawn at all, and `view.errors` gets a line such as `Unsupported delimiter \uparrow at position 5` for `\big\uparrow`.
+Anything else there that is no bracket of RhoTeX's, such as a letter or a typed `⟦`, stays in the formula, and the line says `Expected delimiter at position 5`.
 
 ## Broken input and `view.errors`
 

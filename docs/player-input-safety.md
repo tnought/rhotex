@@ -91,6 +91,9 @@ Note: in Roblox Studio, `TextService:FilterStringAsync()` returns the input stri
 
 Pair the server `Script` above with a `LocalScript` that previews the author's own typing locally, ignores clicks during the cooldown, and replaces the formula on the shared board when `ShowFormula` fires.
 Call `bindFormulaBoard` with five UI objects of your own.
+It returns a function: call that one when you destroy the objects.
+The script remembers when the last formula was sent, so it shouldn't start again on every respawn: put it in `StarterPlayerScripts`, or in a `ScreenGui` whose `ResetOnSpawn` is off.
+It can't know what a player sent before leaving and joining again; the server does, and drops a formula that comes too early.
 [`examples/PlayerFormulaBoardClient.luau`](../examples/PlayerFormulaBoardClient.luau) is a full version, with the countdown in the button's label:
 
 ```luau
@@ -113,7 +116,7 @@ local function bindFormulaBoard(
 	previewStage: Frame,
 	boardStage: Frame,
 	statusLabel: TextLabel
-)
+): () -> ()
 	-- Shows one formula at a time. Drawing can wait for a font, so an older formula can finish after a newer one.
 	local function makeSlot(stage: Frame): (tex: string) -> RhoTeX.View?
 		local current: RhoTeX.View? = nil
@@ -140,12 +143,13 @@ local function bindFormulaBoard(
 
 	local showPreview = makeSlot(previewStage)
 	local showOnBoard = makeSlot(boardStage)
+	local timesSent = 0
 
 	input:GetPropertyChangedSignal("Text"):Connect(function()
-		local sentBefore = lastSentAt
+		local sentBefore = timesSent
 		local view = showPreview(input.Text)
 		-- If this formula was sent while its font loaded, the label already says so.
-		if view and lastSentAt == sentBefore then
+		if view and timesSent == sentBefore then
 			statusLabel.Text = view.errors[1] or "Local preview only until submitted."
 		end
 	end)
@@ -160,15 +164,20 @@ local function bindFormulaBoard(
 			return
 		end
 		lastSentAt = now
+		timesSent += 1
 		submitFormula:FireServer(tex)
 		statusLabel.Text = "Sent. The board shows it if the server accepts it."
 	end)
 
-	showFormula.OnClientEvent:Connect(function(tex: unknown)
+	-- The connections above end when their objects are destroyed. This one doesn't.
+	local connection = showFormula.OnClientEvent:Connect(function(tex: unknown)
 		if type(tex) == "string" and showOnBoard(tex) then
 			statusLabel.Text = "Board updated."
 		end
 	end)
+	return function()
+		connection:Disconnect()
+	end
 end
 ```
 

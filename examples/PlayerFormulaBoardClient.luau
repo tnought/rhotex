@@ -2,7 +2,7 @@
 -- Client companion to PlayerFormulaBoardServer:
 -- - Local preview updates immediately and surfaces `view.errors` (visible only to the author), and says when a
 --   command isn't supported and will be shown as it was typed.
--- - The button counts down until the server accepts the next formula (server still enforces the real gate).
+-- - The button counts down after each formula that was sent (server still enforces the real gate).
 -- - Broadcasts from `ShowFormula` cleanly replace the formula on the shared board (see FormulaSlot.luau).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,7 +17,8 @@ local MAX_LENGTH = 200
 
 local PlayerFormulaBoardClient = {}
 
--- Out here, because a board that is closed and opened again still has to wait.
+-- Out here, because a board that is closed and opened again still has to wait. What was sent before the player left and
+-- joined again is known only to the server, which drops a formula that comes too early.
 local lastSentAt: number? = nil
 
 local function cooldownLeft(): number
