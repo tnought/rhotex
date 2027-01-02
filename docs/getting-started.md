@@ -44,7 +44,30 @@ wally-package-types --sourcemap sourcemap.json Packages/
 `wally install` keeps the version that your `wally.lock` names.
 To move to a newer `0.1.x`, run `wally update`, which updates every dependency of your project, and then the two commands above again.
 
-### Rojo project, without Wally
+### pesde
+
+Your project needs the `roblox` target and pesde's sync script for Rojo.
+For a new project, `pesde init` sets up both: pick `roblox`, then `pesde/scripts_rojo` ([pesde's guide](https://docs.pesde.dev/guides/roblox/)).
+Then run:
+
+```sh
+pesde add tnought/rhotex --alias RhoTeX
+pesde install
+```
+
+pesde puts RhoTeX into a `roblox_packages` folder, under the alias.
+Map that folder in your Rojo project file, if it isn't mapped yet:
+
+```json
+"ReplicatedStorage": {
+  "roblox_packages": { "$path": "roblox_packages" }
+}
+```
+
+Then require `ReplicatedStorage.roblox_packages.RhoTeX`.
+Types such as `RhoTeX.View` need no extra commands here.
+
+### Rojo project, without a package manager
 
 Place the repository in your project tree (for example as a git submodule at `vendor/rhotex`) and map its `src` folder inside `ReplicatedStorage` in your Rojo project file:
 
@@ -70,7 +93,9 @@ rojo build default.project.json --output RhoTeX.rbxm
 
 `default.project.json` holds only `src`, as one `ModuleScript` called `RhoTeX`.
 The first formula below requires RhoTeX from `ReplicatedStorage.Packages.RhoTeX`, where Wally puts it.
-The other samples on these pages write `require(ReplicatedStorage.RhoTeX)`, which is where RhoTeX is without Wally: use the line that fits your install.
+The other samples on these pages write `require(ReplicatedStorage.RhoTeX)`, which is where RhoTeX is without a package manager.
+With pesde it is `ReplicatedStorage.roblox_packages.RhoTeX`.
+Use the line that fits your install.
 To run the test suite inside Studio, use `test.project.json` instead (see [Architecture and contributing](architecture-and-contributing.md#running-tests-and-examples-in-roblox-studio)).
 
 ## Draw your first formula
@@ -81,7 +106,7 @@ Place this code in a `LocalScript`:
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local RhoTeX = require(ReplicatedStorage.Packages.RhoTeX) -- without Wally: ReplicatedStorage.RhoTeX
+local RhoTeX = require(ReplicatedStorage.Packages.RhoTeX) -- or the path that fits your install
 
 local gui = Instance.new("ScreenGui")
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling

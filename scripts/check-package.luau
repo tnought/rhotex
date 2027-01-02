@@ -1,10 +1,11 @@
 --!strict
--- Checks what a registry install would get: the manifest, the files Wally packs, and the shape of the built model. Also
--- that the pages and the changelog name the version of the manifest.
+-- Checks what a registry install would get: the two manifests, the files Wally and pesde pack, and the shape of the
+-- built model. Also that the pages and the changelog name the version of the manifests.
 -- Usage, from the project folder:
 --   rojo build default.project.json --output build/RhoTeX.rbxm
 --   wally manifest-to-json > build/package-manifest.json
 --   wally package --list > build/package-files.txt
+--   lune run scripts/pesde-package $(git rev-parse HEAD)
 --   lune run scripts/check-package
 
 local fs = require("@lune/fs")
@@ -118,6 +119,80 @@ table.sort(packed)
 if not sameList(packed, PACKED) then
 	table.insert(problems, "Wally would pack: " .. table.concat(packed, ", "))
 	table.insert(problems, "         expected: " .. table.concat(PACKED, ", "))
+end
+
+-- pesde publishes the same package: the same facts in its own manifest, and the same files but Wally's and Rojo's.
+local pesde = serde.decode("toml", fs.readFile("build/pesde/pesde.toml"))
+local wally = serde.decode("toml", fs.readFile("wally.toml")).package
+for _, key in { "name", "version", "description", "license", "repository" } do
+	if pesde[key] == nil or pesde[key] ~= wally[key] then
+		table.insert(
+			problems,
+			`pesde.toml: {key} is {tostring(pesde[key])}, wally.toml has {tostring(wally[key])}`
+		)
+	end
+end
+if not sameList(pesde.authors or {}, wally.authors or {}) then
+	table.insert(problems, "pesde.toml: authors aren't the ones in wally.toml")
+end
+if pesde.private then
+	table.insert(problems, "pesde.toml: is private")
+end
+if (pesde.indices or {}).default ~= "https://github.com/pesde-pkg/index" then
+	table.insert(problems, "pesde.toml: the default index isn't pesde's own")
+end
+local target = pesde.target or {}
+if
+	target.environment ~= "roblox"
+	or target.lib ~= "src/init.luau"
+	or not sameList(target.build_files or {}, { "src" })
+then
+	table.insert(problems, "pesde.toml: [target] isn't roblox with src/init.luau and the folder src")
+end
+for _, key in { "dependencies", "peer_dependencies", "dev_dependencies" } do
+	if pesde[key] ~= nil then
+		table.insert(problems, `pesde.toml: has [{key}], expected none`)
+	end
+end
+if not sameList(pesde.includes or {}, { "pesde.toml", "README.md", "LICENSE", "src/**/*.luau" }) then
+	table.insert(problems, "pesde.toml: includes other files than expected")
+end
+local copied: { string } = {}
+for _, name in fs.readDir("build/pesde/src") do
+	table.insert(copied, "src/" .. name)
+end
+table.sort(copied)
+local sources: { string } = {}
+for _, name in PACKED do
+	if string.sub(name, 1, 4) == "src/" then
+		table.insert(sources, name)
+	end
+end
+if not sameList(copied, sources) then
+	table.insert(problems, "pesde would pack: " .. table.concat(copied, ", "))
+end
+local page = fs.readFile("build/pesde/README.md")
+local function checkLink(link: string)
+	if
+		not string.match(link, "^https://")
+		and not string.match(link, "^mailto:")
+		and string.sub(link, 1, 1) ~= "#"
+	then
+		table.insert(problems, `build/pesde/README.md: {link} leads nowhere on pesde's site`)
+	end
+end
+-- Every form a link can have, also the ones that scripts/pesde-package.luau doesn't rewrite.
+for _, pattern in { "%]%(%s*<?([^)%s>]*)", "\n%s*%[[^%]\n]+%]:%s*<?([^%s>]+)" } do
+	for link in string.gmatch(page, pattern) do
+		checkLink(link)
+	end
+end
+for _, attribute in { "src", "srcset", "href" } do
+	for _, quote in { '"', "'" } do
+		for link in string.gmatch(page, `%s{attribute}%s*=%s*{quote}([^{quote}]*){quote}`) do
+			checkLink(link)
+		end
+	end
 end
 
 -- A place instead of a module is what Rojo makes of a project file with a DataModel in it.

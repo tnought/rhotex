@@ -4,7 +4,7 @@ RhoTeX follows [Semantic Versioning](https://semver.org).
 Until `1.0.0`, a change that breaks the stable API raises the minor version, and a patch release only fixes.
 [Versions and what is stable](docs/api-reference.md#versions-and-what-is-stable) says what the stable API is.
 
-## 0.1.0 (not released yet)
+## 0.1.0 (2027-01-01)
 
 The first release.
 
@@ -13,7 +13,7 @@ The first release.
 - `RhoTeX.registerRenderer` and `options.renderers` replace how a kind of box is drawn, for the whole game or for one formula. `RhoTeX.resolveFontFace` gives such a handler the font that was measured.
 - Broken TeX never raises an error while the limits `maxDepth` and `maxTokens` are on. It is drawn as far as it could be read, and listed in `errors`.
 - A command that isn't supported is drawn as its source, and isn't listed in `errors` ([the rule and its exceptions](docs/latex-support.md#broken-input-and-viewerrors)). It may be drawn properly in a later minor version, and a custom `Fallback` handler then stops receiving it. [Not supported yet](docs/latex-support.md#not-supported-yet) lists the common ones.
-- Installs with Wally as `tnought/rhotex`, from a Rojo project, or as `RhoTeX.rbxm`.
+- Installs with Wally or pesde as `tnought/rhotex`, from a Rojo project, or as `RhoTeX.rbxm`.
 
 ### If you used RhoTeX from the repository before this release
 

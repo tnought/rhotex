@@ -1,0 +1,16 @@
+# Publish from build/pesde, which scripts/pesde-package.luau makes: the README needs full links there.
+name = "tnought/rhotex"
+version = "0.1.0"
+description = "LaTeX math, drawn natively in Roblox with ordinary UI objects."
+license = "MIT"
+authors = ["tnought"]
+repository = "https://github.com/tnought/rhotex"
+includes = ["pesde.toml", "README.md", "LICENSE", "src/**/*.luau"]
+
+[target]
+environment = "roblox"
+lib = "src/init.luau"
+build_files = ["src"]
+
+[indices]
+default = "https://github.com/pesde-pkg/index"

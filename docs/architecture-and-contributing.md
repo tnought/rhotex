@@ -104,7 +104,16 @@ Every push to `main` and pull request runs `.github/workflows/ci.yml`:
 4. **Strict types (old solver):** `luau-lsp analyze --platform roblox --definitions:@roblox=globalTypes.d.luau --base-luaurc .luaurc --flag:LuauSolverV2=false src tests examples`
 5. **Unit tests:** `lune run scripts/test`
 6. **Rojo builds:** `rojo build default.project.json --output build/RhoTeX.rbxm`, `rojo build test.project.json --output build/rhotex-tests.rbxl`, and `rojo build examples.project.json --output build/rhotex-examples.rbxl`
-7. **Package:** `wally manifest-to-json > build/package-manifest.json`, `wally package --list > build/package-files.txt` and `lune run scripts/check-package`. They fail if `wally.toml` names another package, realm, license or registry, is private, lists a dependency, or has a version that isn't three numbers, if the README or [Getting started](getting-started.md) installs another minor version or a newer patch, if `CHANGELOG.md` has no heading for the version in `wally.toml`, if Wally would pack anything but `src` and the four files beside it, or if `build/RhoTeX.rbxm` isn't one `ModuleScript` with the other modules of `src` in it.
+7. **Package:** `wally manifest-to-json > build/package-manifest.json`, `wally package --list > build/package-files.txt`, `lune run scripts/pesde-package <commit>` and `lune run scripts/check-package`. They fail if `wally.toml` names another package, realm, license or registry, is private, lists a dependency, or has a version that isn't three numbers, if the README or [Getting started](getting-started.md) installs another minor version or a newer patch, if `CHANGELOG.md` has no heading for the version in `wally.toml`, if Wally would pack anything but `src` and the four files beside it, if `pesde.toml` disagrees with `wally.toml`, is private, names another index, or adds a dependency or a file, if a link in the README for pesde doesn't lead to a full address, or if `build/RhoTeX.rbxm` isn't one `ModuleScript` with the other modules of `src` in it.
+
+## Publishing a version
+
+Neither registry takes a version back, so publish only from a commit that passes every check, with no other changes in the folder: both registries get the files as they are on disk.
+
+1. Set the version in `wally.toml` and `pesde.toml`, give it a dated heading in `CHANGELOG.md`, and commit.
+2. Push the commit to `main` and wait for CI. The README that pesde shows links to this commit, so it must stay on GitHub.
+3. Wally: `wally login` once, then `wally publish`.
+4. [pesde](https://docs.pesde.dev/installation/), which `rokit.toml` doesn't install: `lune run scripts/pesde-package $(git rev-parse HEAD)` builds its copy in `build/pesde`. In that folder, run `pesde auth login` once, then `pesde install` and `pesde publish`.
 
 ## Contributing guidelines
 

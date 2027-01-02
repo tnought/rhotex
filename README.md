@@ -61,7 +61,17 @@ local RhoTeX = require(ReplicatedStorage.Packages.RhoTeX)
 
 [Getting started](docs/getting-started.md#install) has the two commands that make types such as `RhoTeX.View` known to your editor after an install.
 
-Without Wally, add the repository to your Rojo project (for example as a git submodule in `vendor/rhotex`) and map `src` inside `ReplicatedStorage`:
+With [pesde](https://pesde.dev), run these in a project with the `roblox` target and [pesde's sync script for Rojo](https://docs.pesde.dev/guides/roblox/), which `pesde init` sets up:
+
+```sh
+pesde add tnought/rhotex --alias RhoTeX
+pesde install
+```
+
+pesde puts it into `roblox_packages`.
+Map that folder the same way, and require `ReplicatedStorage.roblox_packages.RhoTeX`.
+
+Without a package manager, add the repository to your Rojo project (for example as a git submodule in `vendor/rhotex`) and map `src` inside `ReplicatedStorage`:
 
 ```json
 "ReplicatedStorage": {
@@ -76,7 +86,9 @@ Without Rojo, build a model file from a local copy of the repository:
 3. In Roblox Studio, right-click `ReplicatedStorage`, choose **Insert from File**, and pick `RhoTeX.rbxm`.
 
 The quick start below requires RhoTeX from `ReplicatedStorage.Packages.RhoTeX`, where Wally puts it.
-The other samples in this documentation write `require(ReplicatedStorage.RhoTeX)`, which is where RhoTeX is without Wally: use the line that fits your install.
+The other samples in this documentation write `require(ReplicatedStorage.RhoTeX)`, which is where RhoTeX is without a package manager.
+With pesde it is `ReplicatedStorage.roblox_packages.RhoTeX`.
+Use the line that fits your install.
 
 ## Quick start
 
@@ -86,7 +98,7 @@ Put this in a `LocalScript`:
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local RhoTeX = require(ReplicatedStorage.Packages.RhoTeX) -- without Wally: ReplicatedStorage.RhoTeX
+local RhoTeX = require(ReplicatedStorage.Packages.RhoTeX) -- or the path that fits your install
 
 local gui = Instance.new("ScreenGui")
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -168,7 +180,7 @@ lune run scripts/test
 ```
 
 Pass part of a spec filename to filter tests (for example, `lune run scripts/test MathLayout`).
-CI checks formatting (`stylua`), linting (`selene`), strict types (`luau-lsp` under both type solvers), unit tests (`lune`), Rojo builds (`default`, `test`, and `examples`), and what Wally would pack (`scripts/check-package.luau`).
+CI checks formatting (`stylua`), linting (`selene`), strict types (`luau-lsp` under both type solvers), unit tests (`lune`), Rojo builds (`default`, `test`, and `examples`), and what Wally and pesde would pack (`scripts/check-package.luau`).
 See [Architecture and contributing](docs/architecture-and-contributing.md) for running the Studio test place (`test.project.json`).
 
 ## License

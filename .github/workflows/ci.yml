@@ -43,9 +43,11 @@ jobs:
           rojo build test.project.json --output build/rhotex-tests.rbxl
           rojo build examples.project.json --output build/rhotex-examples.rbxl
 
-      # What a registry install would get: the manifest, the files Wally packs, and one module in the built model.
+      # What a registry install would get: the manifests, the files that Wally and pesde pack, and one module in the
+      # built model.
       - name: Package
         run: |
           wally manifest-to-json > build/package-manifest.json
           wally package --list > build/package-files.txt
+          lune run scripts/pesde-package "$GITHUB_SHA"
           lune run scripts/check-package
